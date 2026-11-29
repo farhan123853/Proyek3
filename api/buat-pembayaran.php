@@ -104,6 +104,12 @@ $stmt->execute([$idReservasi, $durasiMenit]);
 $existing = $stmt->fetch();
 
 if ($existing && !empty($existing['snap_token'])) {
+    // Jangan gunakan ulang token lama jika dibuat sebelum pembaruan 3 kelompok metode (2026-11-29)
+    $isOldMethodToken = strtotime($existing['dibuat_pada']) < strtotime('2026-11-29 00:00:00');
+    if ($isOldMethodToken) {
+        $gantiMetode = true;
+    }
+
     if (!$gantiMetode) {
         json_response([
             'ok' => true,
@@ -112,7 +118,7 @@ if ($existing && !empty($existing['snap_token'])) {
             'reused' => true
         ]);
     } else {
-        // Pengguna meminta ganti metode/bank:
+        // Pengguna meminta ganti metode/bank atau migrasi metode baru:
         // Batalkan/expire transaksi lama di server Midtrans jika memungkinkan
         try {
             \Midtrans\Config::$serverKey = $config['MIDTRANS_SERVER_KEY'] ?? '';
@@ -179,10 +185,11 @@ $params = [
         'unit' => 'minute',
         'duration' => $durasiMenit,
     ],
-    // Dibatasi hanya VA bank dan e-wallet (tanpa kartu kredit)
+    // Dibatasi 3 kelompok pembayaran: Virtual Account bank, QRIS (other_qris), dan Minimarket
     'enabled_payments' => [
         'bca_va', 'echannel', 'bni_va', 'bri_va', 'permata_va', 'cimb_va', 'other_va',
-        'gopay', 'shopeepay', 'qris'
+        'other_qris',
+        'indomaret', 'alfamart'
     ],
 ];
 
