@@ -146,8 +146,10 @@ if (in_array($filterSumber, $allowedSumberList, true)) {
 
 if (!empty($searchQuery)) {
     $cleanQ = ltrim($searchQuery, '#rsvRSV- ');
-    $whereTrx[] = "(p.order_id LIKE ? OR p.id_reservasi = ? OR p.kode_pembayaran LIKE ? OR p.bank_atau_toko LIKE ? OR pel.nama LIKE ? OR r.nama_tamu LIKE ?)";
+    $cleanTrx = str_replace([' ', '-'], '', $searchQuery);
+    $whereTrx[] = "(p.order_id LIKE ? OR p.kode_transaksi LIKE ? OR p.id_reservasi = ? OR p.kode_pembayaran LIKE ? OR p.bank_atau_toko LIKE ? OR pel.nama LIKE ? OR r.nama_tamu LIKE ?)";
     $paramsTrx[] = '%' . $searchQuery . '%';
+    $paramsTrx[] = '%' . $cleanTrx . '%';
     $paramsTrx[] = is_numeric($cleanQ) ? (int)$cleanQ : 0;
     $paramsTrx[] = '%' . $searchQuery . '%';
     $paramsTrx[] = '%' . $searchQuery . '%';
@@ -346,9 +348,14 @@ require_once __DIR__ . '/../includes/layout/head.php';
                 $waktu = $p['dibayar_pada'] ?: $p['dibuat_pada'];
               ?>
               <tr class="<?= $isGanda ? 'bg-purple-50/60' : 'hover:bg-stone-50/50' ?>">
-                <!-- Order ID -->
-                <td class="p-3 font-mono font-bold text-stone-800">
-                  <span><?= e($p['order_id']) ?></span>
+                <!-- Order ID & Kode Transaksi -->
+                <td class="p-3 font-mono">
+                  <span class="font-bold text-stone-800 block"><?= e($p['order_id']) ?></span>
+                  <?php if (!empty($p['kode_transaksi'])): ?>
+                    <span class="text-[11px] text-stone-500 font-mono block select-all" title="<?= t('payment.tx_code_label') ?>">
+                      <?= e(format_kode_transaksi($p['kode_transaksi'])) ?>
+                    </span>
+                  <?php endif; ?>
                   <?php if ($isGanda): ?>
                     <div class="mt-0.5">
                       <span class="inline-block bg-purple-100 text-purple-800 border border-purple-300 text-[10px] font-bold px-1.5 py-0.2 rounded">
@@ -482,6 +489,9 @@ require_once __DIR__ . '/../includes/layout/head.php';
             <div class="flex items-start justify-between gap-2 mb-2 pb-2 border-b border-stone-100">
               <div>
                 <span class="font-mono font-bold text-stone-900 block"><?= e($p['order_id']) ?></span>
+                <?php if (!empty($p['kode_transaksi'])): ?>
+                  <span class="text-stone-500 text-[11px] font-mono block"><?= t('payment.tx_code_label') ?>: <?= e(format_kode_transaksi($p['kode_transaksi'])) ?></span>
+                <?php endif; ?>
                 <span class="text-stone-500 text-[11px]">#RSV-<?= $p['id_reservasi'] ?> · <?= e($p['nama_pelanggan']) ?></span>
               </div>
               <div class="text-right">

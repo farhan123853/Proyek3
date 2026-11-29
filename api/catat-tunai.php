@@ -149,23 +149,19 @@ try {
     $orderId = 'TUNAI-' . $idReservasi . '-' . time();
     $idPengelola = (int)current_user_id();
 
-    // INSERT pembayaran tunai
-    $stmtInsert = $db->prepare("
-        INSERT INTO pembayaran (
-            id_reservasi, order_id, sumber, jumlah, status, 
-            metode_kelompok, metode_detail, dicatat_oleh, catatan, dibuat_pada, dibayar_pada
-        ) VALUES (
-            ?, ?, 'manual', ?, 'lunas',
-            'tunai', 'cash', ?, ?, NOW(), ?
-        )
-    ");
-    $stmtInsert->execute([
-        $idReservasi,
-        $orderId,
-        $nominal,
-        $idPengelola,
-        !empty($catatan) ? $catatan : null,
-        $tanggalBayar
+    // INSERT pembayaran tunai dengan kode transaksi angka unik 14 digit (Luhn)
+    $resInsert = simpan_pembayaran_dengan_kode_transaksi($db, [
+        'id_reservasi'    => $idReservasi,
+        'order_id'        => $orderId,
+        'sumber'          => 'manual',
+        'jumlah'          => $nominal,
+        'status'          => 'lunas',
+        'metode_kelompok' => 'tunai',
+        'metode_detail'   => 'cash',
+        'dicatat_oleh'    => $idPengelola,
+        'catatan'         => !empty($catatan) ? $catatan : null,
+        'dibuat_pada'     => date('Y-m-d H:i:s'),
+        'dibayar_pada'    => $tanggalBayar,
     ]);
 
     $db->commit();
@@ -174,6 +170,7 @@ try {
         'ok' => true,
         'pesan' => t('payment.cash_success'),
         'order_id' => $orderId,
+        'kode_transaksi' => $resInsert['kode_transaksi'],
         'nominal' => $nominal
     ], 200);
 

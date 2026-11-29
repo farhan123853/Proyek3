@@ -93,7 +93,7 @@ if ($durasiMenit < 5 || $sisaDetik <= 0) {
 
 // 7. Cek apakah ada transaksi Midtrans 'menunggu' yang masih aktif dalam rentang batas menit
 $stmt = $db->prepare("
-    SELECT id_pembayaran, order_id, snap_token, dibuat_pada
+    SELECT id_pembayaran, order_id, kode_transaksi, snap_token, dibuat_pada
     FROM pembayaran
     WHERE id_reservasi = ? AND status = 'menunggu' AND sumber = 'midtrans' AND snap_token IS NOT NULL
       AND dibuat_pada >= (NOW() - INTERVAL ? MINUTE)
@@ -111,10 +111,16 @@ if ($existing && !empty($existing['snap_token'])) {
     }
 
     if (!$gantiMetode) {
+        $kodeTx = $existing['kode_transaksi'];
+        if (empty($kodeTx)) {
+            $kodeTx = buat_kode_transaksi($existing['dibuat_pada']);
+            $db->prepare("UPDATE pembayaran SET kode_transaksi = ? WHERE id_pembayaran = ?")->execute([$kodeTx, $existing['id_pembayaran']]);
+        }
         json_response([
             'ok' => true,
             'token' => $existing['snap_token'],
             'order_id' => $existing['order_id'],
+            'kode_transaksi' => $kodeTx,
             'reused' => true
         ]);
     } else {
@@ -230,16 +236,20 @@ try {
     json_response(['ok' => false, 'pesan' => t('payment.snap_error')], 502);
 }
 
-// 10. Simpan baris pembayaran baru ke database
-$stmt = $db->prepare("
-    INSERT INTO pembayaran (id_reservasi, order_id, sumber, jumlah, status, snap_token)
-    VALUES (?, ?, 'midtrans', ?, 'menunggu', ?)
-");
-$stmt->execute([$idReservasi, $orderId, $nominal, $snapToken]);
+// 10. Simpan baris pembayaran baru ke database dengan kode transaksi angka unik (14 digit Luhn)
+$resInsert = simpan_pembayaran_dengan_kode_transaksi($db, [
+    'id_reservasi' => $idReservasi,
+    'order_id'     => $orderId,
+    'sumber'       => 'midtrans',
+    'jumlah'       => $nominal,
+    'status'       => 'menunggu',
+    'snap_token'   => $snapToken,
+]);
 
 json_response([
     'ok' => true,
     'token' => $snapToken,
-    'order_id' => $orderId
+    'order_id' => $orderId,
+    'kode_transaksi' => $resInsert['kode_transaksi']
 ]);
 

@@ -189,19 +189,21 @@ if (in_array($filterSumber, $allowedSumber, true)) {
 $searchQ = trim($_GET['q'] ?? '');
 if (!empty($searchQ)) {
     $cleanId = ltrim($searchQ, '#rsvRSV- ');
+    $cleanTrx = str_replace([' ', '-'], '', $searchQ);
     $whereClauses[] = "(
         r.id_reservasi = ? 
         OR r.nama_tamu LIKE ? 
         OR p.nama LIKE ? 
         OR r.id_reservasi IN (
             SELECT pb.id_reservasi FROM pembayaran pb 
-            WHERE pb.order_id LIKE ? OR pb.kode_pembayaran LIKE ? OR pb.bank_atau_toko LIKE ?
+            WHERE pb.order_id LIKE ? OR pb.kode_transaksi LIKE ? OR pb.kode_pembayaran LIKE ? OR pb.bank_atau_toko LIKE ?
         )
     )";
     $params[] = is_numeric($cleanId) ? (int)$cleanId : 0;
     $params[] = '%' . $searchQ . '%';
     $params[] = '%' . $searchQ . '%';
     $params[] = '%' . $searchQ . '%';
+    $params[] = '%' . $cleanTrx . '%';
     $params[] = '%' . $searchQ . '%';
     $params[] = '%' . $searchQ . '%';
 }
@@ -627,6 +629,11 @@ require_once __DIR__ . '/../includes/layout/head.php';
                 <td class="p-3.5 text-xs">
                   <?php if ($r['status'] === 'dikonfirmasi' || !empty($r['bayar_pembayaran'])): ?>
                     <div><?= render_badge_pembayaran($r['bayar_status'], true) ?></div>
+                    <?php if (!empty($r['bayar_pembayaran']['kode_transaksi'])): ?>
+                      <div class="text-[10px] text-stone-600 font-mono mt-0.5">
+                        <span class="text-stone-400 font-sans"><?= t('payment.tx_code_label') ?>:</span> <?= e(format_kode_transaksi($r['bayar_pembayaran']['kode_transaksi'])) ?>
+                      </div>
+                    <?php endif; ?>
                     <?php if ($isLunas): ?>
                       <?php if (!empty($r['bayar_pembayaran']['metode_kelompok'])): ?>
                         <div class="text-[11px] text-stone-600 font-medium mt-1">
@@ -640,7 +647,7 @@ require_once __DIR__ . '/../includes/layout/head.php';
                       <?php endif; ?>
                       <?php if (!empty($r['bayar_pembayaran']['kode_pembayaran'])): ?>
                         <div class="text-[10px] text-stone-500 font-mono mt-0.5">
-                          <span class="text-stone-400 font-sans"><?= t('payment.va_code_label') ?>:</span> <?= e(samarkan_kode_pembayaran($r['bayar_pembayaran']['kode_pembayaran'])) ?>
+                          <span class="text-stone-400 font-sans"><?= (($r['bayar_pembayaran']['metode_kelompok'] ?? '') === 'minimarket') ? t('payment.pay_code_label') : t('payment.va_code_label') ?>:</span> <?= e(samarkan_kode_pembayaran($r['bayar_pembayaran']['kode_pembayaran'])) ?>
                         </div>
                       <?php endif; ?>
                       <a href="struk-pembayaran.php?id=<?= $idRes ?>" role="button" class="btn-open-struk inline-flex items-center gap-1 text-[11px] text-amber-900 hover:text-amber-700 font-semibold underline mt-1.5 focus:outline-none focus:ring-1 focus:ring-amber-500 rounded" data-id="<?= $idRes ?>" data-type="lunas" aria-haspopup="dialog">
@@ -650,7 +657,7 @@ require_once __DIR__ . '/../includes/layout/head.php';
                     <?php else: ?>
                       <?php if (!empty($r['bayar_pembayaran']['kode_pembayaran'])): ?>
                         <div class="text-[10px] text-stone-700 font-mono mt-1 font-semibold">
-                          <span class="text-stone-400 font-sans"><?= t('payment.va_code_label') ?>:</span> <?= e(samarkan_kode_pembayaran($r['bayar_pembayaran']['kode_pembayaran'])) ?>
+                          <span class="text-stone-400 font-sans"><?= (($r['bayar_pembayaran']['metode_kelompok'] ?? '') === 'minimarket') ? t('payment.pay_code_label') : t('payment.va_code_label') ?>:</span> <?= e(samarkan_kode_pembayaran($r['bayar_pembayaran']['kode_pembayaran'])) ?>
                         </div>
                       <?php endif; ?>
                       <a href="struk-pembayaran.php?id=<?= $idRes ?>" role="button" class="btn-open-struk inline-flex items-center gap-1 text-[11px] text-stone-600 hover:text-stone-900 font-medium underline mt-1.5 focus:outline-none focus:ring-1 focus:ring-stone-400 rounded" data-id="<?= $idRes ?>" data-type="tagihan" aria-haspopup="dialog">
@@ -813,9 +820,14 @@ require_once __DIR__ . '/../includes/layout/head.php';
                 <?php endif; ?>
               </div>
             <?php endif; ?>
+            <?php if (!empty($r['bayar_pembayaran']['kode_transaksi'])): ?>
+              <div class="text-[11px] text-stone-600 font-mono">
+                <strong><?= t('payment.tx_code_label') ?>:</strong> <?= e(format_kode_transaksi($r['bayar_pembayaran']['kode_transaksi'])) ?>
+              </div>
+            <?php endif; ?>
             <?php if (!empty($r['bayar_pembayaran']['kode_pembayaran'])): ?>
               <div class="text-[11px] text-stone-600 font-mono">
-                <strong><?= t('payment.va_code_label') ?>:</strong> <?= e(format_bank_atau_toko($r['bayar_pembayaran']['bank_atau_toko'] ?? null)) ?> <?= e(samarkan_kode_pembayaran($r['bayar_pembayaran']['kode_pembayaran'])) ?>
+                <strong><?= (($r['bayar_pembayaran']['metode_kelompok'] ?? '') === 'minimarket') ? t('payment.pay_code_label') : t('payment.va_code_label') ?>:</strong> <?= e(format_bank_atau_toko($r['bayar_pembayaran']['bank_atau_toko'] ?? null)) ?> <?= e(samarkan_kode_pembayaran($r['bayar_pembayaran']['kode_pembayaran'])) ?>
               </div>
             <?php endif; ?>
           </div>

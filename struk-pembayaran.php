@@ -107,10 +107,11 @@ $waktuBayar = !empty($pembayaranUtama['dibayar_pada'])
 
 // WA Link
 $cleanWa = preg_replace('/^0/', '62', preg_replace('/[^\d]/', '', $guestContact));
+$kodeTxWa = !empty($pembayaranUtama['kode_transaksi']) ? "\nKode Transaksi: " . format_kode_transaksi($pembayaranUtama['kode_transaksi']) : "";
 if ($isLunas) {
-    $waText = "Halo Bapak/Ibu {$guestName},\nBerikut bukti pembayaran untuk reservasi *#RSV-{$id}* ({$resv['nama_villa']}):\nStatus: *LUNAS*\nTotal: " . format_rupiah($resv['estimasi_total']) . "\nMetode: " . format_metode_pembayaran($pembayaranUtama['metode_kelompok'] ?? 'tunai') . "\nWaktu: {$waktuBayar}\n\nTerima kasih atas kepercayaannya di Villa Joglo Masayu.";
+    $waText = "Halo Bapak/Ibu {$guestName},\nBerikut bukti pembayaran untuk reservasi *#RSV-{$id}* ({$resv['nama_villa']}):\nStatus: *LUNAS*{$kodeTxWa}\nTotal: " . format_rupiah($resv['estimasi_total']) . "\nMetode: " . format_metode_pembayaran($pembayaranUtama['metode_kelompok'] ?? 'tunai') . "\nWaktu: {$waktuBayar}\n\nTerima kasih atas kepercayaannya di Villa Joglo Masayu.";
 } else {
-    $waText = "Halo Bapak/Ibu {$guestName},\nReservasi Anda *#RSV-{$id}* ({$resv['nama_villa']}) telah dikonfirmasi.\nTotal Tagihan: *" . format_rupiah($resv['estimasi_total']) . "*\nStatus: *MENUNGGU PEMBAYARAN*\nCheck-in: " . date('d/m/Y', $checkinTs) . " s.d. " . date('d/m/Y', $checkoutTs) . ".\n\nSilakan selesaikan pembayaran via transfer/e-wallet atau tunai saat tiba di villa. Terima kasih.";
+    $waText = "Halo Bapak/Ibu {$guestName},\nReservasi Anda *#RSV-{$id}* ({$resv['nama_villa']}) telah dikonfirmasi.{$kodeTxWa}\nTotal Tagihan: *" . format_rupiah($resv['estimasi_total']) . "*\nStatus: *MENUNGGU PEMBAYARAN*\nCheck-in: " . date('d/m/Y', $checkinTs) . " s.d. " . date('d/m/Y', $checkoutTs) . ".\n\nSilakan selesaikan pembayaran via transfer/e-wallet atau tunai saat tiba di villa. Terima kasih.";
 }
 $waLink = "https://wa.me/{$cleanWa}?text=" . rawurlencode($waText);
 
@@ -322,6 +323,15 @@ require_once __DIR__ . '/includes/layout/head.php';
           </div>
         </div>
 
+        <?php if (!empty($pembayaranUtama['kode_transaksi'])): ?>
+          <div>
+            <span class="text-stone-500"><?= t('payment.tx_code_label') ?>:</span>
+            <div class="font-mono font-bold text-stone-900 mt-0.5 tracking-wider text-sm select-all">
+              <?= e(format_kode_transaksi($pembayaranUtama['kode_transaksi'])) ?>
+            </div>
+          </div>
+        <?php endif; ?>
+
         <?php if (!empty($pembayaranUtama['kode_pembayaran'])): ?>
           <?php
             $displayCode = $canSeeUnmaskedVa 
@@ -329,8 +339,8 @@ require_once __DIR__ . '/includes/layout/head.php';
               : samarkan_kode_pembayaran($pembayaranUtama['kode_pembayaran']);
           ?>
           <div>
-            <span class="text-stone-500"><?= t('payment.va_card_title') ?> (<?= e(format_bank_atau_toko($pembayaranUtama['bank_atau_toko'])) ?>):</span>
-            <div class="font-mono font-bold text-stone-900 mt-0.5 text-sm">
+            <span class="text-stone-500"><?= t('payment.pay_code_label') ?> / VA (<?= e(format_bank_atau_toko($pembayaranUtama['bank_atau_toko'])) ?>):</span>
+            <div class="font-mono font-bold text-stone-900 mt-0.5 text-sm select-all">
               <?= e($displayCode) ?>
             </div>
             <?php if (!empty($pembayaranUtama['kedaluwarsa_pada']) && !$isLunas): ?>
@@ -373,8 +383,9 @@ require_once __DIR__ . '/includes/layout/head.php';
             <thead class="bg-stone-50 text-stone-600 border-b border-stone-200">
               <tr>
                 <th class="p-2"><?= t('payment.attempt_no') ?></th>
+                <th class="p-2"><?= t('payment.tx_code_label') ?></th>
                 <th class="p-2"><?= t('payment.bank_or_store') ?></th>
-                <th class="p-2"><?= t('payment.va_code_label') ?></th>
+                <th class="p-2"><?= t('payment.pay_code_label') ?> / VA</th>
                 <th class="p-2"><?= t('payment.expiry_time_label') ?></th>
                 <th class="p-2">Status</th>
                 <th class="p-2 text-right">Nominal</th>
@@ -390,6 +401,7 @@ require_once __DIR__ . '/includes/layout/head.php';
               ?>
                 <tr>
                   <td class="p-2 font-mono">#<?= $attIdx-- ?></td>
+                  <td class="p-2 font-mono whitespace-nowrap"><?= e(format_kode_transaksi($pHist['kode_transaksi'] ?? null)) ?></td>
                   <td class="p-2 font-medium"><?= e(format_bank_atau_toko($pHist['bank_atau_toko'] ?? null)) ?></td>
                   <td class="p-2 font-mono"><?= e($codeHist) ?></td>
                   <td class="p-2 whitespace-nowrap text-stone-500"><?= !empty($pHist['kedaluwarsa_pada']) ? date('d/m/Y H:i', strtotime($pHist['kedaluwarsa_pada'])) : '-' ?></td>

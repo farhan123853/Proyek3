@@ -103,10 +103,11 @@ erDiagram
         int id_pembayaran PK
         int id_reservasi FK
         varchar order_id UK
+        varchar kode_transaksi UK
         enum sumber "midtrans, manual"
         int jumlah
         enum status "menunggu, lunas, gagal, kedaluwarsa, ganda, dibatalkan"
-        enum metode_kelompok "transfer_bank, e_wallet, tunai, lainnya"
+        enum metode_kelompok "transfer_bank, e_wallet, minimarket, tunai, lainnya"
         varchar metode_detail
         varchar bank_atau_toko
         varchar kode_pembayaran
@@ -218,10 +219,11 @@ Menyimpan riwayat percobaan transaksi pembayaran online (Midtrans Snap) dan penc
 | `id_pembayaran` | `INT` | No | Primary Key, Auto Increment |
 | `id_reservasi` | `INT` | No | FK ke `reservasi.id_reservasi` (ON DELETE RESTRICT ON UPDATE RESTRICT) |
 | `order_id` | `VARCHAR(50)` | No | Pengidentifikasi unik transaksi (`MSY-...` atau `TUNAI-...`), UNIQUE |
+| `kode_transaksi` | `VARCHAR(20)` | Yes | Kode transaksi angka unik 14 digit berformat Luhn (YYMMDD + 7 digit acak + Luhn), UNIQUE |
 | `sumber` | `ENUM` | No | `'midtrans'`, `'manual'` (default: `'midtrans'`) |
 | `jumlah` | `INT` | No | Nominal pembayaran penuh (Rupiah integer, dihitung dari database server) |
 | `status` | `ENUM` | No | `'menunggu'`, `'lunas'`, `'gagal'`, `'kedaluwarsa'`, `'ganda'`, `'dibatalkan'` |
-| `metode_kelompok` | `ENUM` | Yes | Kelompok metode: `'transfer_bank'`, `'e_wallet'`, `'tunai'`, `'lainnya'` |
+| `metode_kelompok` | `ENUM` | Yes | Kelompok metode: `'transfer_bank'`, `'e_wallet'`, `'minimarket'`, `'tunai'`, `'lainnya'` |
 | `metode_detail` | `VARCHAR(30)` | Yes | Rincian `payment_type` Midtrans (misal: `bca_va`, `gopay`, `qris`) atau `'cash'` |
 | `bank_atau_toko` | `VARCHAR(30)` | Yes | Nama bank penerbit VA (bca, bni, bri, mandiri, permata, cimb) atau nama minimarket (indomaret, alfamart) |
 | `kode_pembayaran` | `VARCHAR(64)` | Yes | Nomor Virtual Account atau kode pembayaran minimarket yang diterbitkan Midtrans |

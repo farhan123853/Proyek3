@@ -115,6 +115,8 @@ if ($pembayaranUtama) {
     $payData = [
         'id_pembayaran' => (int)$pembayaranUtama['id_pembayaran'],
         'order_id' => $pembayaranUtama['order_id'] ?? '',
+        'kode_transaksi' => $pembayaranUtama['kode_transaksi'] ?? null,
+        'kode_transaksi_fmt' => format_kode_transaksi($pembayaranUtama['kode_transaksi'] ?? null),
         'sumber' => $pembayaranUtama['sumber'] ?? 'manual',
         'status' => $pembayaranUtama['status'] ?? 'menunggu',
         'metode_kelompok' => $pembayaranUtama['metode_kelompok'] ?? '',
@@ -150,6 +152,8 @@ foreach ($allPayments as $pb) {
         'attempt_no' => $attemptNo--,
         'id_pembayaran' => (int)$pb['id_pembayaran'],
         'order_id' => $pb['order_id'],
+        'kode_transaksi' => $pb['kode_transaksi'] ?? null,
+        'kode_transaksi_fmt' => format_kode_transaksi($pb['kode_transaksi'] ?? null),
         'sumber' => $pb['sumber'],
         'metode_kelompok' => $pb['metode_kelompok'],
         'metode_label' => format_metode_pembayaran($pb['metode_kelompok'] ?? ''),

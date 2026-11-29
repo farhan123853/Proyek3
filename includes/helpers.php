@@ -332,6 +332,7 @@ function kelompok_metode(?string $paymentType): string
         'gopay',
         'shopeepay',
         'qris',
+        'other_qris',
         'dana',
         'ovo',
         'linkaja'
@@ -340,12 +341,22 @@ function kelompok_metode(?string $paymentType): string
         return 'e_wallet';
     }
 
-    // 3. Tunai / Manual Cash
+    // 3. Minimarket (Convenience Store: Indomaret, Alfamart)
+    $cstoreTypes = [
+        'cstore',
+        'indomaret',
+        'alfamart'
+    ];
+    if (in_array($type, $cstoreTypes, true)) {
+        return 'minimarket';
+    }
+
+    // 4. Tunai / Manual Cash
     if (in_array($type, ['cash', 'tunai', 'manual'], true)) {
         return 'tunai';
     }
 
-    // 4. Metode lainnya
+    // 5. Metode lainnya
     error_log("Peringatan: payment_type Midtrans tidak dikenal: " . $paymentType);
     return 'lainnya';
 }
@@ -383,6 +394,8 @@ function format_metode_pembayaran(?string $metodeKelompok): string
             return t('payment.method_transfer_bank');
         case 'e_wallet':
             return t('payment.method_e_wallet');
+        case 'minimarket':
+            return t('payment.method_minimarket');
         case 'tunai':
             return t('payment.method_tunai');
         case 'lainnya':
@@ -559,6 +572,130 @@ function petakan_status_midtrans(string $transactionStatus, ?string $fraudStatus
 
     error_log("Status Midtrans tidak dikenal: " . $transactionStatus);
     return 'menunggu';
+}
+
+/**
+ * Menghitung check digit algoritma Luhn (mod 10) untuk string angka
+ */
+function hitung_luhn_check_digit(string $payload): int
+{
+    $digits = preg_replace('/\D/', '', $payload);
+    $sum = 0;
+    $len = strlen($digits);
+    for ($i = $len - 1, $pos = 2; $i >= 0; $i--, $pos++) {
+        $digit = (int)$digits[$i];
+        if ($pos % 2 === 0) {
+            $doubled = $digit * 2;
+            $sum += ($doubled > 9) ? ($doubled - 9) : $doubled;
+        } else {
+            $sum += $digit;
+        }
+    }
+    $remainder = $sum % 10;
+    return ($remainder === 0) ? 0 : (10 - $remainder);
+}
+
+/**
+ * Memvalidasi apakah nomor numerik memenuhi algoritma Luhn (mod 10)
+ */
+function validasi_luhn(string $number): bool
+{
+    $digits = preg_replace('/\D/', '', $number);
+    if (strlen($digits) < 2) {
+        return false;
+    }
+    $sum = 0;
+    $len = strlen($digits);
+    for ($i = $len - 1, $pos = 1; $i >= 0; $i--, $pos++) {
+        $digit = (int)$digits[$i];
+        if ($pos % 2 === 0) {
+            $doubled = $digit * 2;
+            $sum += ($doubled > 9) ? ($doubled - 9) : $doubled;
+        } else {
+            $sum += $digit;
+        }
+    }
+    return ($sum % 10 === 0);
+}
+
+/**
+ * Membuat kode transaksi angka unik 14 digit:
+ * 6 digit YYMMDD + 7 digit acak (random_int) + 1 digit pemeriksa (Luhn)
+ *
+ * @param string|null $datetime Stempel waktu opsional (default: sekarang WIB)
+ * @return string 14 digit angka
+ */
+function buat_kode_transaksi(?string $datetime = null): string
+{
+    $datePart = !empty($datetime) ? date('ymd', strtotime($datetime)) : date('ymd');
+    $randomPart = sprintf('%07d', random_int(0, 9999999));
+    $payload13 = $datePart . $randomPart;
+    $checkDigit = hitung_luhn_check_digit($payload13);
+    return $payload13 . $checkDigit;
+}
+
+/**
+ * Memformat kode transaksi angka 14 digit ke dalam kelompok 4-4-4-2 (contoh: 2611 2937 6180 59)
+ */
+function format_kode_transaksi(?string $kode): string
+{
+    if (empty($kode)) {
+        return '-';
+    }
+    $clean = preg_replace('/\D/', '', $kode);
+    if (strlen($clean) === 14) {
+        return substr($clean, 0, 4) . ' ' . substr($clean, 4, 4) . ' ' . substr($clean, 8, 4) . ' ' . substr($clean, 12, 2);
+    }
+    return $kode;
+}
+
+/**
+ * Menyimpan entri baru tabel pembayaran dengan kode transaksi angka unik (14 digit Luhn).
+ * Menangani tabrakan UNIQUE (SQLSTATE 23000) dengan pengulangan maksimal 5 kali.
+ *
+ * @param PDO   $pdo
+ * @param array $data Kolom-kolom pembayaran (selain kode_transaksi)
+ * @return array{id_pembayaran: int, kode_transaksi: string}
+ * @throws Exception Jika gagal setelah 5 kali percobaan
+ */
+function simpan_pembayaran_dengan_kode_transaksi(PDO $pdo, array $data): array
+{
+    $dateRef = $data['dibuat_pada'] ?? null;
+    $maxAttempts = 5;
+
+    for ($attempt = 1; $attempt <= $maxAttempts; $attempt++) {
+        $kodeTransaksi = buat_kode_transaksi($dateRef);
+        $dataWithKode = array_merge($data, ['kode_transaksi' => $kodeTransaksi]);
+
+        $cols = array_keys($dataWithKode);
+        $quotedCols = array_map(function($c) { return "`" . str_replace("`", "", $c) . "`"; }, $cols);
+        $placeholders = array_fill(0, count($cols), '?');
+
+        $sql = "INSERT INTO `pembayaran` (" . implode(', ', $quotedCols) . ") VALUES (" . implode(', ', $placeholders) . ")";
+
+        try {
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute(array_values($dataWithKode));
+            $idPembayaran = (int)$pdo->lastInsertId();
+
+            return [
+                'id_pembayaran'  => $idPembayaran,
+                'kode_transaksi' => $kodeTransaksi
+            ];
+        } catch (\PDOException $e) {
+            $isDuplicate = ($e->getCode() === '23000' || ($e->errorInfo[1] ?? 0) === 1062)
+                && stripos($e->getMessage(), 'kode_transaksi') !== false;
+
+            if ($isDuplicate && $attempt < $maxAttempts) {
+                // Tabrakan kode unik acak, coba ulang dengan kode baru
+                continue;
+            }
+
+            throw $e;
+        }
+    }
+
+    throw new \Exception("Gagal menghasilkan kode transaksi unik setelah {$maxAttempts} kali percobaan.");
 }
 
 /**

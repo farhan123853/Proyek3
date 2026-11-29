@@ -57,7 +57,7 @@ foreach ($reservasiList as $r) {
 
     // Ambil riwayat percobaan pembayaran untuk reservasi ini
     $stmtHistory = $pdo->prepare("
-        SELECT id_pembayaran, order_id, sumber, jumlah, status, metode_kelompok, metode_detail, snap_token, bank_atau_toko, kode_pembayaran, kedaluwarsa_pada, dibuat_pada, dibayar_pada
+        SELECT id_pembayaran, kode_transaksi, order_id, sumber, jumlah, status, metode_kelompok, metode_detail, snap_token, bank_atau_toko, kode_pembayaran, kedaluwarsa_pada, dibuat_pada, dibayar_pada
         FROM pembayaran
         WHERE id_reservasi = ?
         ORDER BY id_pembayaran DESC
@@ -247,6 +247,14 @@ require_once __DIR__ . '/includes/layout/head.php';
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
                     <span><?= t('payment.badge_lunas') ?> (<?= format_metode_pembayaran($pembayaranAktif['metode_kelompok'] ?? 'tunai') ?>)</span>
                   </div>
+                  <?php if (!empty($pembayaranAktif['kode_transaksi'])): ?>
+                    <div class="text-[11px] font-mono text-stone-600 mb-0.5 flex items-center gap-1.5 flex-wrap">
+                      <span><?= t('payment.tx_code_label') ?>: <strong><?= e(format_kode_transaksi($pembayaranAktif['kode_transaksi'])) ?></strong></span>
+                      <button type="button" class="btn-copy-clipboard text-stone-500 hover:text-stone-800 p-0.5" data-copy="<?= e($pembayaranAktif['kode_transaksi']) ?>" data-toast="<?= t('payment.tx_code_copied_toast') ?>" title="<?= t('payment.btn_copy_tx_code') ?>">
+                        <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                      </button>
+                    </div>
+                  <?php endif; ?>
                   <?php if (!empty($pembayaranAktif['kode_pembayaran'])): ?>
                     <div class="text-[11px] font-mono text-stone-500 mb-0.5">
                       <?= e(format_bank_atau_toko($pembayaranAktif['bank_atau_toko'] ?? null)) ?>: <?= e(samarkan_kode_pembayaran($pembayaranAktif['kode_pembayaran'])) ?>
@@ -271,12 +279,17 @@ require_once __DIR__ . '/includes/layout/head.php';
               <?php elseif ($statusBayar === 'menunggu'): ?>
                 <!-- Sub-Kondisi 2B: Transaksi Menunggu -->
                 <?php if (!empty($pembayaranAktif['kode_pembayaran'])): ?>
-                  <!-- KARTU KODE PEMBAYARAN VIRTUAL ACCOUNT -->
+                  <!-- KARTU KODE PEMBAYARAN VIRTUAL ACCOUNT / MINIMARKET -->
+                  <?php
+                    $isMinimarket = (($pembayaranAktif['metode_kelompok'] ?? '') === 'minimarket');
+                    $cardTitle = $isMinimarket ? (format_bank_atau_toko($pembayaranAktif['bank_atau_toko'] ?? null)) : t('payment.va_card_title');
+                    $codeLabel = $isMinimarket ? t('payment.pay_code_label') : t('payment.va_code_label');
+                  ?>
                   <div class="w-full bg-gradient-to-br from-amber-50/90 via-stone-50 to-amber-100/30 border-2 border-amber-300 rounded-xl p-4 my-2 text-stone-900 shadow-sm">
                     <div class="flex items-center justify-between pb-2.5 border-b border-amber-200/70 mb-3 flex-wrap gap-2">
                       <div class="flex items-center gap-2">
                         <span class="w-2.5 h-2.5 rounded-full bg-amber-600 animate-pulse"></span>
-                        <span class="text-xs font-bold text-amber-950 uppercase tracking-wider"><?= t('payment.va_card_title') ?></span>
+                        <span class="text-xs font-bold text-amber-950 uppercase tracking-wider"><?= e($cardTitle) ?></span>
                         <span class="px-2 py-0.5 rounded text-[11px] font-bold bg-amber-200/80 text-amber-950">
                           <?= e(format_bank_atau_toko($pembayaranAktif['bank_atau_toko'] ?? null)) ?>
                         </span>
@@ -290,15 +303,32 @@ require_once __DIR__ . '/includes/layout/head.php';
                       <?php endif; ?>
                     </div>
 
+                    <!-- Kode Transaksi Unik (14 Digit Luhn) -->
+                    <?php if (!empty($pembayaranAktif['kode_transaksi'])): ?>
+                      <div class="mb-3 pb-2.5 border-b border-amber-200/60 flex items-center justify-between flex-wrap gap-2">
+                        <div>
+                          <div class="text-[11px] text-stone-500 font-medium"><?= t('payment.tx_code_label') ?>:</div>
+                          <div class="font-mono text-sm md:text-base font-bold tracking-wider text-stone-900">
+                            <?= e(format_kode_transaksi($pembayaranAktif['kode_transaksi'])) ?>
+                          </div>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-ghost border border-amber-300 bg-white/90 hover:bg-white text-xs py-1 px-2.5 inline-flex items-center gap-1.5 btn-copy-clipboard" data-copy="<?= e($pembayaranAktif['kode_transaksi']) ?>" data-toast="<?= t('payment.tx_code_copied_toast') ?>">
+                          <svg class="w-3.5 h-3.5 text-amber-800" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                          <span><?= t('payment.btn_copy_tx_code') ?></span>
+                        </button>
+                      </div>
+                    <?php endif; ?>
+
+                    <!-- Kode Bayar / Nomor VA Terpisah -->
                     <div class="mb-3">
-                      <div class="text-[11px] text-stone-600 mb-1 font-medium"><?= t('payment.va_code_label') ?> / Nomor Pembayaran:</div>
+                      <div class="text-[11px] text-stone-600 mb-1 font-medium"><?= e($codeLabel) ?>:</div>
                       <div class="flex items-center gap-2 flex-wrap">
                         <div class="font-mono text-xl md:text-2xl font-bold tracking-wider text-stone-950 bg-white px-3.5 py-1.5 rounded-lg border border-amber-200 shadow-inner select-all">
                           <?= e(format_nomor_va($pembayaranAktif['kode_pembayaran'], $pembayaranAktif['bank_atau_toko'])) ?>
                         </div>
-                        <button type="button" class="btn btn-sm btn-ghost border border-amber-300 bg-white hover:bg-amber-100/60 text-xs py-1.5 px-3 inline-flex items-center gap-1.5 btn-copy-clipboard" data-copy="<?= e(str_replace(' ', '', $pembayaranAktif['kode_pembayaran'])) ?>" data-toast="<?= t('payment.va_copied_toast') ?>">
+                        <button type="button" class="btn btn-sm btn-ghost border border-amber-300 bg-white hover:bg-amber-100/60 text-xs py-1.5 px-3 inline-flex items-center gap-1.5 btn-copy-clipboard" data-copy="<?= e(str_replace(' ', '', $pembayaranAktif['kode_pembayaran'])) ?>" data-toast="<?= $isMinimarket ? (get_active_lang() === 'en' ? 'Payment code copied!' : 'Kode pembayaran disalin!') : t('payment.va_copied_toast') ?>">
                           <svg class="w-3.5 h-3.5 text-amber-800" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
-                          <span><?= t('payment.btn_copy_va') ?></span>
+                          <span><?= $isMinimarket ? (get_active_lang() === 'en' ? 'Copy Code' : 'Salin Kode') : t('payment.btn_copy_va') ?></span>
                         </button>
                       </div>
                     </div>
@@ -330,7 +360,7 @@ require_once __DIR__ . '/includes/layout/head.php';
                       </ol>
                     </div>
 
-                    <!-- Tombol Aksi di Kartu VA -->
+                    <!-- Tombol Aksi di Kartu VA / Minimarket -->
                     <div class="mt-4 pt-3 border-t border-amber-200/70 flex items-center gap-2 flex-wrap">
                       <button type="button" class="btn btn-sm btn-gold btn-check-status text-xs py-1.5 px-3" data-order-id="<?= e($pembayaranAktif['order_id']) ?>">
                         <?= t('payment.btn_check_status') ?>
@@ -345,9 +375,10 @@ require_once __DIR__ . '/includes/layout/head.php';
                         $kodeVa = $pembayaranAktif['kode_pembayaran'];
                         $nomFmt = format_rupiah($pembayaranAktif['jumlah']);
                         $batasStr = !empty($pembayaranAktif['kedaluwarsa_pada']) ? date('d/m/Y H:i', strtotime($pembayaranAktif['kedaluwarsa_pada'])) . ' WIB' : '-';
+                        $trxPart = !empty($pembayaranAktif['kode_transaksi']) ? ', Kode Trx: ' . format_kode_transaksi($pembayaranAktif['kode_transaksi']) : '';
                         $pesanWaVa = urlencode(get_active_lang() === 'en' 
-                          ? "Hello Joglo Masayu, I am confirming payment for reservation #RSV-{$idRes} ({$r['nama_villa']}). Method: {$bankFmt}, VA: {$kodeVa}, Amount: {$nomFmt}, Deadline: {$batasStr}."
-                          : "Halo Pengelola Joglo Masayu, saya konfirmasi pembayaran reservasi #RSV-{$idRes} ({$r['nama_villa']}). Metode: {$bankFmt}, VA: {$kodeVa}, Nominal: {$nomFmt}, Batas: {$batasStr}."
+                          ? "Hello Joglo Masayu, I am confirming payment for reservation #RSV-{$idRes} ({$r['nama_villa']}){$trxPart}. Method: {$bankFmt}, Code: {$kodeVa}, Amount: {$nomFmt}, Deadline: {$batasStr}."
+                          : "Halo Pengelola Joglo Masayu, saya konfirmasi pembayaran reservasi #RSV-{$idRes} ({$r['nama_villa']}){$trxPart}. Metode: {$bankFmt}, Kode: {$kodeVa}, Nominal: {$nomFmt}, Batas: {$batasStr}."
                         );
                       ?>
                       <a href="https://wa.me/6281234567890?text=<?= $pesanWaVa ?>" target="_blank" rel="noopener" class="btn btn-sm btn-ghost text-xs inline-flex items-center gap-1 text-emerald-800 border-emerald-200 hover:bg-emerald-50 py-1.5 px-2.5">
@@ -357,13 +388,33 @@ require_once __DIR__ . '/includes/layout/head.php';
                     </div>
                   </div>
                 <?php else: ?>
-                  <!-- Belum ada kode pembayaran terdaftar -->
-                  <div class="text-xs text-stone-600 mb-2">
-                    <div class="text-amber-800 font-semibold mb-0.5">
-                      <?= t('payment.no_va_notice') ?>
+                  <!-- Belum ada kode pembayaran terdaftar (QRIS / E-wallet / Permintaan Baru) -->
+                  <?php if (!empty($pembayaranAktif['kode_transaksi'])): ?>
+                    <div class="w-full bg-amber-50/80 border border-amber-200 rounded-xl p-3.5 my-2 text-stone-900 shadow-xs">
+                      <div class="flex items-center justify-between flex-wrap gap-2 mb-2">
+                        <div>
+                          <span class="text-xs text-stone-500"><?= t('payment.tx_code_label') ?>:</span>
+                          <span class="font-mono font-bold text-sm text-stone-900 ml-1"><?= e(format_kode_transaksi($pembayaranAktif['kode_transaksi'])) ?></span>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-ghost border border-amber-300 bg-white text-xs py-1 px-2.5 inline-flex items-center gap-1 btn-copy-clipboard" data-copy="<?= e($pembayaranAktif['kode_transaksi']) ?>" data-toast="<?= t('payment.tx_code_copied_toast') ?>">
+                          <svg class="w-3.5 h-3.5 text-amber-800" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                          <span><?= t('payment.btn_copy_tx_code') ?></span>
+                        </button>
+                      </div>
+                      <p class="text-xs text-amber-900 mb-0 flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v1m6 11h2m-6 0h-2v4m0-11v3m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z"/></svg>
+                        <span><?= t('payment.qris_notice') ?></span>
+                      </p>
                     </div>
-                    <span><?= t('payment.pay_cash_note') ?></span>
-                  </div>
+                  <?php else: ?>
+                    <div class="text-xs text-stone-600 mb-2">
+                      <div class="text-amber-800 font-semibold mb-0.5">
+                        <?= t('payment.no_va_notice') ?>
+                      </div>
+                      <span><?= t('payment.pay_cash_note') ?></span>
+                    </div>
+                  <?php endif; ?>
+
                   <div class="flex items-center gap-2 flex-wrap">
                     <?php if (!empty($pembayaranAktif['snap_token'])): ?>
                       <button type="button" class="btn btn-sm btn-gold btn-pay-snap text-xs py-1.5 px-3" data-id="<?= $idRes ?>" data-token="<?= e($pembayaranAktif['snap_token']) ?>">
@@ -556,10 +607,11 @@ require_once __DIR__ . '/includes/layout/head.php';
                   <table class="w-full text-left text-xs border border-stone-200 rounded">
                     <thead class="bg-stone-50 text-stone-600 border-b border-stone-200">
                       <tr>
+                        <th class="p-2"><?= t('payment.tx_code_label') ?></th>
                         <th class="p-2">Waktu</th>
                         <th class="p-2">Order ID</th>
                         <th class="p-2"><?= t('payment.bank_or_store') ?></th>
-                        <th class="p-2"><?= t('payment.va_code_label') ?></th>
+                        <th class="p-2"><?= t('payment.pay_code_label') ?></th>
                         <th class="p-2"><?= t('payment.expiry_time_label') ?></th>
                         <th class="p-2">Nominal</th>
                         <th class="p-2">Status</th>
@@ -568,6 +620,9 @@ require_once __DIR__ . '/includes/layout/head.php';
                     <tbody class="divide-y divide-stone-100 text-stone-700">
                       <?php foreach ($history as $h): ?>
                         <tr>
+                          <td class="p-2 font-mono whitespace-nowrap text-[11px]">
+                            <?= !empty($h['kode_transaksi']) ? e(format_kode_transaksi($h['kode_transaksi'])) : '-' ?>
+                          </td>
                           <td class="p-2 whitespace-nowrap"><?= date('d/m/Y H:i', strtotime($h['dibuat_pada'])) ?></td>
                           <td class="p-2 font-mono"><?= e($h['order_id']) ?></td>
                           <td class="p-2 font-medium"><?= e(format_bank_atau_toko($h['bank_atau_toko'] ?? null)) ?></td>
