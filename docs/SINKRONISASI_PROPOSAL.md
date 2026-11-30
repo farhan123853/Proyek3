@@ -194,4 +194,57 @@ Pada implementasi sebelumnya, reservasi berstatus `'dikonfirmasi'` yang tidak ku
 ### Pembaruan Pengujian (Tabel 4.2 / `docs/RENCANA_UJI.md`):
 - Penambahan skenario uji **T-84 s.d. T-96** (13 skenario lengkap) yang mencakup seluruh aspek algoritma batas bayar, pelepasan tanggal kalender, penundaan transaksi aktif, idempotensi, aksi bayar tunai, formula jam 12/2 jam, reaktivasi vs bentrok ganda, sinkronisasi expiry Midtrans < 5 menit, guard CLI SAPI, pencatatan log audit, anti-IDOR, dan responsivitas dwibahasa.
 
+---
+
+## 9. Fitur Kedaluwarsa Lanjutan: Perpanjangan Batas Bayar & Reaktivasi Reservasi
+
+### Keputusan Bisnis & Arsitektur:
+1. **Perpanjangan Batas Bayar (+12 Jam / +24 Jam)**:
+   - Pengelola dapat memperpanjang batas bayar reservasi terkonfirmasi yang belum lunas.
+   - Pilihan perpanjangan dibatasi ketat: hanya +12 atau +24 jam, maksimal 2 kali perpanjangan per reservasi (`perpanjang_kali` <= 2).
+   - Pengelola wajib mengisi alasan perpanjangan; mutasi dicatat secara audit trail di tabel `reservasi_log`.
+2. **Reaktivasi Reservasi Kedaluwarsa**:
+   - Hanya berlaku untuk reservasi dengan status `'kedaluwarsa'`.
+   - Wajib dieksekusi dalam transaksi basis data dengan penguncian mutex (`tipe_villa` row lock) dan pemeriksaan ketersediaan kamar `hitung_ketersediaan()`.
+   - Jika kamar masih tersedia: status berubah kembali menjadi `'dikonfirmasi'`, `batas_bayar_pada` diatur 24 jam ke depan, `perpanjang_kali` direset ke 0, dan dicatat di `reservasi_log`.
+   - Jika kamar sudah penuh: transaksi dibatalkan (rollback) dengan pesan kesalahan informatif yang merinci tanggal-tanggal bentrok.
+3. **Pembaruan Basis Data (Migrasi `007_perpanjang_kedaluwarsa.sql`)**:
+   - Kolom `perpanjang_kali TINYINT NOT NULL DEFAULT 0` pada tabel `reservasi`.
+4. **Pembaruan Pengujian (Tabel 4.2 / `docs/RENCANA_UJI.md`)**:
+   - Penambahan skenario uji **T-97 s.d. T-104**.
+
+---
+
+## 10. Penyempurnaan Gerbang Pembayaran: Pembatasan Popup 3 Kelompok, Kode Transaksi Luhn 14 Digit, & Minimarket
+
+### Latar Belakang & Identifikasi Kebutuhan:
+Untuk meningkatkan pengalaman pengguna dan kemudahan audit kasir/pembukuan:
+1. Antarmuka popup Snap dibatasi ketat hanya menampilkan 3 kelompok metode pembayaran terpadu (Virtual Account, QRIS, Minimarket).
+2. Setiap transaksi keuangan memiliki identitas unik berupa **Kode Transaksi** angka 14 digit dengan digit pemeriksa Luhn.
+3. Penangkapan kode bayar untuk kanal minimarket ritel (Indomaret & Alfamart) serta pengujian otomatis menyeluruh di lingkungan Sandbox Midtrans.
+
+### Pembaruan Basis Data (Migrasi `008_kode_transaksi_dan_minimarket.sql`):
+1. **Entitas `pembayaran`**:
+   - Kolom baru: `kode_transaksi VARCHAR(20) NOT NULL` dengan indeks unik `uq_pembayaran_kode_transaksi`.
+   - Perluasan enum `metode_kelompok` mencakup `'minimarket'`.
+   - Backfill 14-digit Luhn unik untuk seluruh data transaksi lama sebelum penegakan indeks unik.
+
+### Pembaruan Logika Bisnis & Antarmuka:
+1. **Helper Algoritma Luhn (`includes/helpers.php`)**:
+   - `hitung_luhn_check_digit()`: Menghitung digit pemeriksa mod-10 Luhn.
+   - `validasi_luhn()`: Memvalidasi keabsahan angka menggunakan rumus Luhn.
+   - `buat_kode_transaksi()`: Menghasilkan 14 digit angka berformat `YYMMDD` + 7 digit acak + 1 digit Luhn.
+   - `format_kode_transaksi()`: Memformat angka ke dalam grup `4-4-4-2` (misal: `2611 2930 4436 04`).
+   - `simpan_pembayaran_dengan_kode_transaksi()`: Menangani tabrakan SQLSTATE 23000 secara otomatis hingga 5x percobaan.
+2. **Pembatasan Popup Snap (`api/buat-pembayaran.php`)**:
+   - `enabled_payments` diatur spesifik: seluruh kode VA aktif, `other_qris` (menggantikan pemisahan gopay/shopeepay), `indomaret`, dan `alfamart`.
+   - Pencegahan token usang (*stale token*): jika konfigurasi kanal berubah, token Snap lama otomatis dibatalkan dan dibuatkan sesi baru.
+3. **Penyajian Kode Transaksi & Kode Bayar**:
+   - Antarmuka tamu (`reservasi-saya.php`), Struk Resmi (`struk-pembayaran.php`, `api/struk.php`), Panel Pengelola (`dashboard/pengelola.php`), dan Tab Transaksi Admin (`dashboard/admin.php`).
+   - Tersedia tombol salin instan dengan toast dwibahasa dan dukungan pencarian multi-kriteria berbasis kode transaksi.
+4. **Matriks Pengujian Otomatis Sandbox Playwright (`tests/matriks-pembayaran.php`, `tests/simulator_runner.py`)**:
+   - Pengujian terotomatisasi penuh pada 11 kanal aktif (BCA, Mandiri, BNI, BRI, Permata, CIMB, Indomaret, Alfamart, QRIS, GoPay, ShopeePay termasuk pengisian PIN `123456`).
+   - Penambahan skenario uji **T-105 s.d. T-123** di `docs/RENCANA_UJI.md`.
+
+
 

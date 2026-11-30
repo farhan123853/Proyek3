@@ -112,6 +112,35 @@ Dokumen ini memuat skenario pengujian black-box, white-box, keamanan, dan integr
 | **T-103** | Pembayaran Lunas Tidak Pernah Kedaluwarsa & Tidak Boleh Diperpanjang | Reservasi berstatus `'dikonfirmasi'` memiliki pembayaran `'lunas'` dan batas bayar lampau. Jalankan pengecekan kedaluwarsa dan coba lakukan perpanjangan. | Status tetap `'dikonfirmasi'` (tidak pernah kedaluwarsa) dan permohonan perpanjangan ditolak karena reservasi sudah lunas. | **LULUS** (Reservasi lunas kebal dari kedaluwarsa dan perpanjangan tidak diizinkan) |
 | **T-104** | Kartu Kecil Statistik Pemilik: Tingkat Kedaluwarsa & Pemisahan Penyebab | Kueri dashboard Pemilik dan API `api/laporan-pemilik.php` pada tahun terpilih. | Kartu menampilkan jumlah total kedaluwarsa dan persentasenya terhadap reservasi dikonfirmasi, serta pemisahan penyebab secara akurat: "Tidak Dibayar" vs "Tidak Diproses". | **LULUS** (Perhitungan tingkat kedaluwarsa dan pemisahan penyebab terverifikasi 100% konsisten) |
 
+---
+
+## Tabel Matriks Pengujian Kanal Pembayaran Sandbox, Kode Transaksi Luhn, & Keunikan (T-105 s.d. T-123)
+
+Sesuai instruksi pengujian Tahap C, seluruh kanal pembayaran aktif diuji melalui simulasi otomatis menggunakan Playwright dan Core API sandbox Midtrans. Setiap pembayaran diuji menggunakan reservasi terpisah guna mencegah bentrok logika pembayaran ganda. Seluruh data uji berawalan `TEST-` dibersihkan pasca pengujian.
+
+| Nomor | Kanal | Kode Bayar (4 digit terakhir) | Kode Transaksi | Simulasi Bayar | Status Akhir | Kelompok | Struk | Laporan | Catatan |
+|---|---|---|---|---|---|---|---|---|---|
+| **T-105** | BCA Virtual Account | 8924 | 2611 2930 4436 04 | Simulator BCA VA (`/bca/va/index`) | **LUNAS** | `transfer_bank` | Ya | Ya | Terverifikasi settlement otomatis WIB |
+| **T-106** | Mandiri Bill Payment | 8621 | 2611 2900 3968 65 | Simulator OpenAPI Mandiri (`billerCode` 70012 + `billKey`) | **LUNAS** | `transfer_bank` | Ya | Ya | Ekstraksi biller code & bill key presisi |
+| **T-107** | BNI Virtual Account | 4771 | 2611 2987 1386 77 | Simulator BNI VA (`/bni/va/index`) | **LUNAS** | `transfer_bank` | Ya | Ya | Terverifikasi settlement otomatis WIB |
+| **T-108** | BRI Virtual Account | 9682 | 2611 2901 5287 30 | Simulator OpenAPI BRI (`vaNumber`) | **LUNAS** | `transfer_bank` | Ya | Ya | Terverifikasi settlement otomatis WIB |
+| **T-109** | Permata Virtual Account | 5962 | 2611 2996 8614 00 | Simulator OpenAPI Permata (`vaNumber`) | **LUNAS** | `transfer_bank` | Ya | Ya | Terverifikasi settlement otomatis WIB |
+| **T-110** | CIMB Niaga VA | 5984 | 2611 2902 4145 42 | Simulator OpenAPI CIMB (`vaNumber`) | **LUNAS** | `transfer_bank` | Ya | Ya | Terverifikasi settlement otomatis WIB |
+| **T-111** | Indomaret | 0781 | 2611 2905 1295 50 | Simulator Indomaret Phoenix (`product_code` = `merchant_id`) | **LUNAS** | `minimarket` | Ya | Ya | Butuh `product_code` untuk inkuiri berhasil |
+| **T-112** | Alfamart | 7832 | 2611 2981 7649 08 | Simulator Alfamart (`/alfamart/index`) | **LUNAS** | `minimarket` | Ya | Ya | Terverifikasi settlement otomatis WIB |
+| **T-113** | QRIS (Unified) | (QR) | 2611 2910 5074 93 | Simulator QRIS (`qrCodeUrl` / Midtrans QRIS Simulator) | **LUNAS** | `e_wallet` | Ya | Ya | Terverifikasi acquirer GoPay & callback sync |
+| **T-114** | GoPay | (Deeplink) | 2611 2905 6058 56 | Simulator Deeplink GoPay (Submit Bayar) | **LUNAS** | `e_wallet` | Ya | Ya | Terverifikasi settlement otomatis WIB |
+| **T-115** | ShopeePay | (Deeplink) | 2611 2976 1199 51 | Simulator ShopeePay (PIN otomatis `123456`) | **LUNAS** | `e_wallet` | Ya | Ya | Diotomatisasi via Playwright tanpa intervensi pengguna |
+| **T-116** | Batal/Expire VA | 6144 | 2611 2945 0244 80 | Pembatalan Sesi (Midtrans Cancel API) | **GAGAL** | `transfer_bank` | - | - | Skenario gagal/kedaluwarsa transfer bank |
+| **T-117** | Batal/Expire Minimarket | 0476 | 2611 2967 0358 69 | Pembatalan Sesi (Midtrans Cancel API) | **GAGAL** | `minimarket` | - | - | Skenario gagal/kedaluwarsa minimarket |
+| **T-118** | Batal/Expire E-Wallet | (QR) | 2611 2978 0446 11 | Pembatalan Sesi (Midtrans Cancel API) | **GAGAL** | `e_wallet` | - | - | Skenario gagal/kedaluwarsa QRIS/e-wallet |
+| **T-119** | Keunikan Kode Transaksi DB | - | Semua Baris Unik | Kueri SQL: `COUNT(DISTINCT kode_transaksi) = COUNT(*)` | **LULUS** | - | - | - | Nol (0) duplikat kode_transaksi pada basis data |
+| **T-120** | Keunikan Kode Bayar Menunggu | - | Tidak Ada Kembar | Kueri SQL: `SELECT kode_pembayaran FROM pembayaran WHERE status = 'menunggu'` | **LULUS** | - | - | - | Tidak ada kode bayar kembar di transaksi menunggu |
+| **T-121** | Keunikan Nomor VA Berulang | 2222 / 4444 | Unik | Dua panggilan `CoreApi::charge` berurutan pada bank sama | **LULUS** | `transfer_bank` | - | - | Nomor VA Midtrans terbukti selalu berbeda per order |
+| **T-122** | Uji 5.000 Kode di Memori | - | 5.000 Kode Unik | Generator `buat_kode_transaksi()` 14 digit berulang kali | **LULUS** | - | - | - | 5.000 kode unik berhasil dihasilkan; tabrakan acak ditangani retry |
+| **T-123** | Simulasi Tabrakan SQLSTATE 23000 | - | Retry Berhasil | Mock kode transaksi bentrok paksa pada INSERT database | **LULUS** | - | - | - | Sistem otomatis melakukan retry (maks 5x) dan berhasil di percobaan ke-2 |
+
+
 
 
 

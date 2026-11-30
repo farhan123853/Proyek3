@@ -211,4 +211,31 @@ Sistem menerapkan penegakan siklus hidup reservasi yang pasti untuk memastikan *
 - **Pengingat WA (Aktif)**: Template pesan otomatis berbahasa Indonesia atau Inggris sesuai preferensi tamu, memuat nominal tagihan dan sisa waktu bayar.
 - **Kabari WA (Kedaluwarsa)**: Template pesan pemberitahuan ramah bahwa batas waktu pembayaran telah berakhir dan unit telah dilepas kembali ke kalender.
 
+---
+
+## 8. Pembatasan Popup Midtrans 3 Kelompok, Kode Transaksi Luhn 14 Digit, & Minimarket
+
+Sistem telah disempurnakan untuk membatasi opsi popup pembayaran Midtrans Snap menjadi 3 kelompok metode pembayaran terpadu serta menerapkan kode transaksi angka unik 14 digit berbasis algoritma Luhn.
+
+### 1. Pembatasan Popup Snap Menjadi 3 Kelompok Metode
+Untuk meningkatkan kemudahan dan kenyamanan pengguna serta mencegah antarmuka popup yang berantakan, popup Snap dikonfigurasi secara ketat hanya menampilkan 3 kelompok metode:
+1. **Virtual Account / Bank Transfer**: BCA, Mandiri (Bill Payment), BNI, BRI, Permata, CIMB Niaga, dan bank lainnya.
+2. **QRIS (Unified)**: Menggunakan konfigurasi `other_qris` sehingga seluruh dompet elektronik (GoPay, ShopeePay, OVO, Dana, LinkAja) terpadu dalam satu gerbang pemindaian QRIS standar nasional.
+3. **Minimarket / Gerai Retail**: Indomaret dan Alfamart Group.
+*Catatan:* Sistem secara otomatis membatalkan dan memperbarui token Snap lama jika ada ketidakcocokan konfigurasi metode, sehingga pengguna selalu mendapatkan popup 3 pilihan mutakhir.
+
+### 2. Kode Transaksi Angka Unik 14 Digit (Algoritma Luhn)
+Setiap transaksi pembayaran (baik Midtrans online, pembayaran tunai kasir oleh Pengelola, maupun reservasi offline) diterbitkan **Kode Transaksi** khusus dengan format:
+- **Panjang**: Tepat 14 digit angka.
+- **Komposisi**: `YYMMDD` (6 digit tanggal WIB) + 7 digit acak numerik (`random_int`) + 1 digit checksum **Luhn**.
+- **Penyajian**: Dikelompokkan dengan format `4-4-4-2` (contoh: `2611 2930 4436 04`) untuk mempermudah pembacaan oleh tamu dan staf kasir.
+- **Ketahanan Bentrok**: Dilengkapi mekanisme proteksi penanganan tabrakan `SQLSTATE 23000` (UNIQUE violation) dengan *retry* otomatis hingga 5 kali.
+- **Tombol Salin & Pencarian**: Terdapat tombol salin cepat ke clipboard dengan notifikasi toast pada antarmuka Pelanggan, Pengelola, Struk Resmi, dan pesan WhatsApp. Filter pencarian Pengelola dan Admin dapat melacak transaksi menggunakan kode transaksi ini (spasi/tanda hubung diabaikan otomatis).
+
+### 3. Penangkapan & Penanganan Kode Pembayaran Minimarket
+- **Kode Pembayaran Ritel**: Untuk pembayaran via Alfamart atau Indomaret, sistem menangkap `payment_code` yang diterbitkan Midtrans dan menampilkannya pada kartu instruksi tamu.
+- **Toko & Batas Waktu**: Menampilkan nama gerai ritel dengan jelas, batas waktu pembayaran, serta 3 langkah panduan pembayaran kasir di minimarket.
+- **Integrasi Struk & Riwayat**: Tercatat dengan kelompok metode `minimarket` dan tercetak rapi pada struk resmi (`struk-pembayaran.php`).
+
+
 

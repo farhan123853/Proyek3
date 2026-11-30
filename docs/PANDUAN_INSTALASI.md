@@ -50,6 +50,10 @@ Jika database sudah dipakai sebelum fitur-fitur terbaru ditambahkan, **jangan im
 3. `database/migrations/004_reservasi_offline.sql` (atau jalankan `php database/migrations/run_004.php`) — menambahkan kolom reservasi offline pada tabel `reservasi` dan membuat tabel `blokir_tanggal`.
 4. `database/migrations/add_email_verification.sql` — menambahkan status verifikasi email (`pengguna.email_verified_at`), menandai akun lama sebagai terverifikasi, dan membuat tabel `email_verification_tokens`.
 5. `database/migrations/add_google_signin.sql` — menambahkan kolom `pengguna.google_id` dan indeks unik `uq_pengguna_google_id`.
+6. `database/migrations/005_virtual_account.sql` (atau `php database/migrations/run_005.php`) — menambahkan kolom penampung nomor VA, bank, dan waktu kedaluwarsa.
+7. `database/migrations/006_reservasi_kedaluwarsa.sql` (atau `php database/migrations/run_006.php`) — menambahkan kolom batas bayar, rencana bayar, enum status `'kedaluwarsa'`, dan tabel audit trail `reservasi_log`.
+8. `database/migrations/007_perpanjang_kedaluwarsa.sql` (atau `php database/migrations/run_007.php`) — menambahkan kolom `perpanjang_kali` pada tabel `reservasi`.
+9. `database/migrations/008_kode_transaksi_dan_minimarket.sql` (atau `php database/migrations/run_008.php`) — menambahkan kolom `kode_transaksi` VARCHAR(20) dengan UNIQUE INDEX (beserta backfill 14-digit Luhn), serta perluasan ENUM `metode_kelompok` mencakup `'minimarket'`.
 
 > **Aturan Migrasi Database:**
 > Setiap perubahan struktur basis data berikutnya **wajib** dibuatkan berkas migrasi di direktori `database/migrations/` dengan format penamaan berurutan (misal: `005_nama_migrasi.sql`) dan dirancang **idempoten** (aman bila dijalankan ulang tanpa merusak data atau memicu error syntax). Jangan pernah mengubah skema langsung di database produksi tanpa file migrasi.
@@ -189,3 +193,26 @@ Hasil pengecekan:
 ```
 
 > **Keputusan Desain:** Reservasi offline/walk-in yang dikonfirmasi oleh Pengelola **tidak** memiliki batas bayar otomatis (`batas_bayar_pada = NULL`), sehingga tidak akan kedaluwarsa secara otomatis. Pengelola bertanggung jawab mengelola pembayaran reservasi offline secara manual.
+
+---
+
+## Menjalankan Pengujian Otomatis Sandbox (CLI & Playwright)
+
+Untuk memvalidasi integrasi kanal pembayaran Midtrans secara menyeluruh tanpa intervensi manual (termasuk simulasi pembayaran VA, QRIS, Minimarket, dan PIN ShopeePay):
+
+1. **Pastikan Dependensi Pengujian Terpasang**:
+   - Python 3.10+ dengan Playwright:
+     ```bash
+     pip install playwright
+     python -m playwright install chromium
+     ```
+2. **Jalankan Skrip Matriks Pembayaran**:
+   ```bash
+   php tests/matriks-pembayaran.php
+   ```
+   *Skrip ini hanya dapat dijalankan di CLI (menolak akses web) dan khusus untuk mode Sandbox. Seluruh data transaksi uji berawalan `TEST-` akan otomatis dibersihkan pasca pengujian.*
+3. **Verifikasi Kamus Dwibahasa (i18n)**:
+   ```bash
+   php tests/cek-i18n.php
+   ```
+
