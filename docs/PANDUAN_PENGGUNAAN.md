@@ -237,5 +237,24 @@ Setiap transaksi pembayaran (baik Midtrans online, pembayaran tunai kasir oleh P
 - **Toko & Batas Waktu**: Menampilkan nama gerai ritel dengan jelas, batas waktu pembayaran, serta 3 langkah panduan pembayaran kasir di minimarket.
 - **Integrasi Struk & Riwayat**: Tercatat dengan kelompok metode `minimarket` dan tercetak rapi pada struk resmi (`struk-pembayaran.php`).
 
+---
+
+## 9. Alur Aktivasi Ulang Reservasi Kedaluwarsa
+
+### 1. Sisi Pelanggan (`reservasi-saya.php`):
+- Pada reservasi berstatus **Kedaluwarsa** (akibat melewati batas pembayaran) yang tanggal check-in-nya belum lewat dan jatah aktivasinya masih tersedia (`AKTIVASI_MAKS = 1`), tersedia tombol **"Ajukan aktifkan kembali"**.
+- Pelanggan memilih salah satu dari 4 alasan: *Lupa/terlewat*, *Kendala pembayaran*, *Menunggu dana/peserta*, atau *Lainnya* (wajib isi penjelasan 10–300 karakter).
+- **Persetujuan Otomatis**: Untuk 3 alasan pertama, jika tanggal masih kosong dan pelanggan memiliki kurang dari `AKTIVASI_OTOMATIS_BATAS` (2) kedaluwarsa dalam 90 hari terakhir, reservasi langsung aktif kembali menjadi **Dikonfirmasi** dengan batas bayar baru.
+- **Menunggu Keputusan Pengelola**: Jika memilih *Lainnya* atau melewati batas otomatis, permintaan berstatus **Menunggu keputusan** (pelanggan dapat membatalkan permintaan selama belum diputuskan).
+
+### 2. Sisi Pengelola (`dashboard/pengelola.php`):
+- Filter dan kartu statistik **"Permintaan aktivasi"** menampilkan daftar permintaan yang menunggu keputusan beserta pengecekan ketersediaan tanggal secara langsung (hijau kosong / merah terisi oleh `#RSV-...`), serta penanda jumlah kedaluwarsa pelanggan dalam 90 hari terakhir.
+- Pengelola dapat menekan **Setujui** (nonaktif otomatis bila tanggal sudah penuh) atau **Tolak** (dengan catatan opsional).
+- Setiap konfirmasi reservasi baru (online/offline) atau pembuatan blokir tanggal otomatis menolak permintaan aktivasi yang tanggalnya menjadi penuh.
+
+### 3. Sisi Pemilik & Admin (`dashboard/pemilik.php` & `dashboard/admin.php`):
+- Tersedia kartu laporan hanya-baca yang merangkum total permintaan aktivasi, persentase disetujui otomatis, disetujui manual, ditolak, dan sebaran alasan pengajuan.
+
+
 
 

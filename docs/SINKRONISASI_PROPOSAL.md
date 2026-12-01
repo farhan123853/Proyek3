@@ -246,5 +246,25 @@ Untuk meningkatkan pengalaman pengguna dan kemudahan audit kasir/pembukuan:
    - Pengujian terotomatisasi penuh pada 11 kanal aktif (BCA, Mandiri, BNI, BRI, Permata, CIMB, Indomaret, Alfamart, QRIS, GoPay, ShopeePay termasuk pengisian PIN `123456`).
    - Penambahan skenario uji **T-105 s.d. T-123** di `docs/RENCANA_UJI.md`.
 
+---
+
+## 11. Alur Aktivasi Ulang Reservasi Kedaluwarsa
+
+### Pembaruan Basis Data (Migrasi `009_aktivasi_ulang.sql`):
+- Penambahan kolom `reservasi.aktivasi_kali TINYINT NOT NULL DEFAULT 0`.
+- Tabel baru `permintaan_aktivasi` (`id_permintaan`, `id_reservasi`, `id_pelanggan`, `alasan_kode`, `alasan_teks`, `status`, `diputuskan_oleh`, `catatan_keputusan`, `dibuat_pada`, `diputuskan_pada`, serta kolom generated `diajukan_key` dengan `UNIQUE INDEX` untuk menjamin maksimal 1 permintaan `'diajukan'` per reservasi).
+- Struktur tabel dan ERD diperbarui pada [STRUKTUR_DATABASE.md](STRUKTUR_DATABASE.md).
+
+### Penambahan Kebutuhan Fungsional Baru:
+- **F-29**: Pengajuan Aktivasi Ulang oleh Pelanggan (`ajukan_aktivasi`) dengan whitelist alasan dan persetujuan otomatis bersyarat (`AKTIVASI_MAKS = 1`, `AKTIVASI_OTOMATIS_BATAS = 2`, `JENDELA_KEDALUWARSA_HARI = 90`).
+- **F-30**: Pembatalan Permintaan Aktivasi oleh Pelanggan (`batalkan_aktivasi`) dan Keputusan Pengelola (`setujui_aktivasi`, `tolak_aktivasi`).
+- **F-31**: Penolakan Otomatis (`tolak_permintaan_aktivasi_bentrok`) saat konfirmasi online, reservasi offline, aktivasi ulang, blokir tanggal, atau pembayaran terlambat mengisi ketersediaan unit.
+- **F-32**: Kedaluwarsa Permintaan Aktivasi (`expire_permintaan_aktivasi_lewat_batas`) melewati `RESPONS_AKTIVASI_JAM` (24 jam) atau jam check-in tanpa menghabiskan jatah aktivasi.
+- **F-33**: Penanda Penyalahgunaan Pengelola (jumlah kedaluwarsa 90 hari & peringatan >= 2 reservasi dikonfirmasi belum dibayar) serta Laporan Hanya-Baca Pemilik/Admin.
+
+### Pembaruan Pengujian (`docs/RENCANA_UJI.md`):
+- Penambahan skenario uji **T-124 s.d. T-138** di `tests/test_aktivasi_ulang.php`.
+
+
 
 

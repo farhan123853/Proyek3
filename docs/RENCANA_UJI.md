@@ -140,6 +140,29 @@ Sesuai instruksi pengujian Tahap C, seluruh kanal pembayaran aktif diuji melalui
 | **T-122** | Uji 5.000 Kode di Memori | - | 5.000 Kode Unik | Generator `buat_kode_transaksi()` 14 digit berulang kali | **LULUS** | - | - | - | 5.000 kode unik berhasil dihasilkan; tabrakan acak ditangani retry |
 | **T-123** | Simulasi Tabrakan SQLSTATE 23000 | - | Retry Berhasil | Mock kode transaksi bentrok paksa pada INSERT database | **LULUS** | - | - | - | Sistem otomatis melakukan retry (maks 5x) dan berhasil di percobaan ke-2 |
 
+---
+
+## Tabel Skenario Pengujian Alur Aktivasi Ulang Reservasi Kedaluwarsa (T-124 s.d. T-138)
+
+| ID | Fitur / Skenario | Prosedur & Data Uji | Hasil yang Diharapkan | Hasil Pengujian |
+|---|---|---|---|---|
+| **T-124** | Validasi Whitelist Alasan & Panjang Deskripsi `lainnya` | Kirim pengajuan dengan (A) kode alasan di luar whitelist, (B) kode `lainnya` dengan deskripsi < 10 karakter. | Server menolak keduanya dan tidak menyimpan baris di `permintaan_aktivasi`. | **LULUS** (`tests/test_aktivasi_ulang.php` T-124A & T-124B) |
+| **T-125** | Persetujuan Otomatis Alasan Pilihan | Pelanggan (< `AKTIVASI_OTOMATIS_BATAS` kedaluwarsa dalam 90 hari) mengajukan dengan alasan `'lupa'` pada tanggal kosong. | Permintaan langsung `'disetujui'` (`diputuskan_oleh = NULL`, catatan `'persetujuan otomatis'`), reservasi menjadi `'dikonfirmasi'`, `aktivasi_kali` bertambah 1. | **LULUS** (T-125) |
+| **T-126** | Batas Jatah `AKTIVASI_MAKS = 1` | Reservasi yang sudah pernah disetujui aktivasi ulangnya kedaluwarsa lagi, lalu pelanggan mencoba mengajukan ulang. | Server menolak pengajuan karena jatah terpakai (`1`) telah mencapai `AKTIVASI_MAKS`. | **LULUS** (T-126) |
+| **T-127** | Melewati `AKTIVASI_OTOMATIS_BATAS` Masuk Antrean Manual | Pelanggan dengan 2 riwayat kedaluwarsa dalam 90 hari mengajukan dengan alasan `'kendala_bayar'`. | Permintaan tidak disetujui otomatis, melainkan masuk status `'diajukan'` untuk ditinjau Pengelola. | **LULUS** (T-127) |
+| **T-128** | Pengajuan Ganda / Dua Klik Bersamaan | Kirim pengajuan kedua pada reservasi yang sudah memiliki permintaan berstatus `'diajukan'`. | Server menolak permintaan kedua (dijaga transaksi `FOR UPDATE` dan `UNIQUE INDEX uq_permintaan_aktivasi_diajukan`). | **LULUS** (T-128) |
+| **T-129** | Proteksi Anti-IDOR Pengajuan & Pembatalan | Pelanggan B mencoba mengajukan atau membatalkan permintaan aktivasi milik Pelanggan A. | Server menolak kedua aksi dengan pesan penolakan akses yang aman. | **LULUS** (T-129A & T-129B) |
+| **T-130** | Kedaluwarsa Permintaan & Jatah Tidak Berkurang | Simulasikan permintaan `'diajukan'` melewati `RESPONS_AKTIVASI_JAM` (30 jam), lalu jalankan `expire_permintaan_aktivasi_lewat_batas()`. | Status permintaan menjadi `'kedaluwarsa'`, dan `hitung_jatah_aktivasi_terpakai()` tetap `0`. | **LULUS** (T-130) |
+| **T-131** | Alasan `lainnya` & Penolakan Pengelola | Pelanggan mengajukan `'lainnya'` (deskripsi 10-300 karakter), lalu Pengelola menolak dengan catatan. | Permintaan berstatus `'ditolak'`, `diputuskan_oleh` terisi ID Pengelola, catatan tersimpan, dan jatah terpakai menjadi `1`. | **LULUS** (T-131) |
+| **T-132** | Tanggal Penuh Saat Pengajuan | Pelanggan mengajukan aktivasi ulang pada tanggal yang seluruh unitnya sudah terisi. | Server menolak dengan `mode = 'penuh'` dan 0 baris dibuat di `permintaan_aktivasi`. | **LULUS** (T-132) |
+| **T-133** | Penolakan Otomatis Saat Blokir / Konfirmasi Lain | Buat permintaan `'diajukan'`, lalu buat blokir tanggal pada rentang yang sama dan jalankan penolakan otomatis. | Permintaan `'diajukan'` otomatis menjadi `'ditolak'` (`diputuskan_oleh = NULL`, catatan `'tanggal sudah dipesan'`), jatah tidak berkurang. | **LULUS** (T-133) |
+| **T-134** | Pengelola Menyetujui Permintaan Manual | Pengelola menyetujui permintaan `'diajukan'` pada tanggal yang masih kosong. | Permintaan `'disetujui'`, reservasi kembali `'dikonfirmasi'` dengan batas bayar baru, `aktivasi_kali` bertambah. | **LULUS** (T-134) |
+| **T-135** | Pembayaran Terlambat Saat Permintaan `diajukan` (2 Cabang) | Simulasikan settlement Midtrans saat permintaan `'diajukan'` pada (A) tanggal kosong dan (B) tanggal penuh. | (A) Reservasi `'dikonfirmasi'`, permintaan `'disetujui'` (`'pembayaran diterima'`). (B) Pembayaran `'ganda'`, permintaan `'ditolak'` otomatis. | **LULUS** (T-135A & T-135B) |
+| **T-136** | Check-in Sudah Lewat | Pelanggan mencoba mengajukan aktivasi ulang untuk reservasi yang tanggal check-in-nya sudah lewat. | Server menolak pengajuan. | **LULUS** (T-136) |
+| **T-137** | Pembatalan oleh Pelanggan | Pelanggan membatalkan permintaannya yang masih `'diajukan'`. | Status menjadi `'dibatalkan'` dan jatah tidak berkurang. | **LULUS** (T-137) |
+| **T-138** | Penanda Penyalahgunaan Pengelola | Pelanggan memiliki >= 2 reservasi `'dikonfirmasi'` belum dibayar. | `hitung_reservasi_dikonfirmasi_belum_bayar()` mendeteksi jumlah >= 2 untuk memicu peringatan non-blokir. | **LULUS** (T-138) |
+
+
 
 
 
