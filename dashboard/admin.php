@@ -273,6 +273,8 @@ require_once __DIR__ . '/../includes/layout/head.php';
     <!-- TAB 1: DAFTAR TRANSAKSI PEMBAYARAN        -->
     <!-- ========================================== -->
 
+    <?= render_laporan_aktivasi_hanya_baca($pdo) ?>
+
     <!-- Bar Filter & Pencarian Transaksi -->
     <div class="bg-white border border-stone-200 rounded-xl p-4 mb-6 shadow-sm">
       <form method="GET" action="dashboard/admin.php" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">

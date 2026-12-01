@@ -602,6 +602,8 @@ if ($maxBulanNominal === 0) $maxBulanNominal = 1;
       </div>
     </div>
 
+    <?= render_laporan_aktivasi_hanya_baca($pdo) ?>
+
   </div>
 
 </main>

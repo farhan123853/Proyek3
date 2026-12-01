@@ -765,3 +765,99 @@ function expire_permintaan_aktivasi_lewat_batas(?PDO $pdo = null, int $limit = 5
 
     return $hasil;
 }
+
+/**
+ * Mengambil statistik laporan permintaan aktivasi ulang (untuk Pemilik & Admin hanya-baca).
+ *
+ * @return array{total:int, otomatis:int, manual:int, ditolak:int, persen_otomatis:float, persen_manual:float, persen_ditolak:float, sebaran_alasan:array<string,int>}
+ */
+function ambil_statistik_aktivasi_ulang(PDO $pdo): array
+{
+    $row = $pdo->query("
+        SELECT
+            COUNT(*) AS total,
+            SUM(CASE WHEN status = 'disetujui' AND diputuskan_oleh IS NULL THEN 1 ELSE 0 END) AS otomatis,
+            SUM(CASE WHEN status = 'disetujui' AND diputuskan_oleh IS NOT NULL THEN 1 ELSE 0 END) AS manual,
+            SUM(CASE WHEN status = 'ditolak' THEN 1 ELSE 0 END) AS ditolak
+        FROM `permintaan_aktivasi`
+    ")->fetch(PDO::FETCH_ASSOC) ?: [];
+
+    $total    = (int)($row['total'] ?? 0);
+    $otomatis = (int)($row['otomatis'] ?? 0);
+    $manual   = (int)($row['manual'] ?? 0);
+    $ditolak  = (int)($row['ditolak'] ?? 0);
+
+    $sebaran = ['lupa' => 0, 'kendala_bayar' => 0, 'menunggu_dana' => 0, 'lainnya' => 0];
+    $stmtAlasan = $pdo->query("SELECT `alasan_kode`, COUNT(*) AS jml FROM `permintaan_aktivasi` GROUP BY `alasan_kode`");
+    foreach ($stmtAlasan->fetchAll(PDO::FETCH_ASSOC) as $ar) {
+        $kode = (string)$ar['alasan_kode'];
+        if (isset($sebaran[$kode])) {
+            $sebaran[$kode] = (int)$ar['jml'];
+        }
+    }
+
+    return [
+        'total'           => $total,
+        'otomatis'        => $otomatis,
+        'manual'          => $manual,
+        'ditolak'         => $ditolak,
+        'persen_otomatis' => $total > 0 ? round(($otomatis / $total) * 100, 1) : 0.0,
+        'persen_manual'   => $total > 0 ? round(($manual / $total) * 100, 1) : 0.0,
+        'persen_ditolak'  => $total > 0 ? round(($ditolak / $total) * 100, 1) : 0.0,
+        'sebaran_alasan'  => $sebaran,
+    ];
+}
+
+/**
+ * Merender kartu laporan permintaan aktivasi ulang hanya-baca untuk dashboard Pemilik dan Admin.
+ */
+function render_laporan_aktivasi_hanya_baca(PDO $pdo): string
+{
+    $stat = ambil_statistik_aktivasi_ulang($pdo);
+    $alasanLabels = [
+        'lupa'          => t('activation.reason_lupa'),
+        'kendala_bayar' => t('activation.reason_kendala_bayar'),
+        'menunggu_dana' => t('activation.reason_menunggu_dana'),
+        'lainnya'       => t('activation.reason_lainnya'),
+    ];
+
+    ob_start();
+    ?>
+    <div class="bg-white border border-stone-200 rounded-2xl p-5 shadow-sm mb-6">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+        <h3 class="font-serif text-base font-bold text-stone-900 mb-0"><?= e(t('activation.report_title')) ?></h3>
+        <span class="text-xs text-stone-500 font-medium"><?= e(t('activation.report_total')) ?>: <strong class="text-stone-800"><?= $stat['total'] ?></strong></span>
+      </div>
+      <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
+        <div class="p-3 bg-stone-50 border border-stone-200 rounded-xl">
+          <div class="text-[11px] text-stone-500 font-semibold uppercase"><?= e(t('activation.report_total')) ?></div>
+          <div class="text-xl font-serif font-bold text-stone-900 mt-0.5"><?= $stat['total'] ?></div>
+        </div>
+        <div class="p-3 bg-blue-50/70 border border-blue-200 rounded-xl">
+          <div class="text-[11px] text-blue-700 font-semibold uppercase"><?= e(t('activation.report_auto_approved')) ?></div>
+          <div class="text-xl font-serif font-bold text-blue-900 mt-0.5"><?= $stat['otomatis'] ?> <span class="text-xs font-mono font-normal">(<?= $stat['persen_otomatis'] ?>%)</span></div>
+        </div>
+        <div class="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl">
+          <div class="text-[11px] text-emerald-700 font-semibold uppercase"><?= e(t('activation.report_manual_approved')) ?></div>
+          <div class="text-xl font-serif font-bold text-emerald-900 mt-0.5"><?= $stat['manual'] ?> <span class="text-xs font-mono font-normal">(<?= $stat['persen_manual'] ?>%)</span></div>
+        </div>
+        <div class="p-3 bg-rose-50/70 border border-rose-200 rounded-xl">
+          <div class="text-[11px] text-rose-700 font-semibold uppercase"><?= e(t('activation.report_rejected')) ?></div>
+          <div class="text-xl font-serif font-bold text-rose-900 mt-0.5"><?= $stat['ditolak'] ?> <span class="text-xs font-mono font-normal">(<?= $stat['persen_ditolak'] ?>%)</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="text-xs font-semibold text-stone-700 mb-2"><?= e(t('activation.report_reason_dist')) ?></div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+          <?php foreach ($alasanLabels as $kode => $lbl): ?>
+            <div class="flex items-center justify-between gap-2 px-3 py-2 bg-stone-50 border border-stone-200/80 rounded-lg">
+              <span class="text-stone-700 truncate" title="<?= e($lbl) ?>"><?= e($lbl) ?></span>
+              <span class="font-bold font-mono text-stone-900 shrink-0"><?= (int)($stat['sebaran_alasan'][$kode] ?? 0) ?></span>
+            </div>
+          <?php endforeach; ?>
+        </div>
+      </div>
+    </div>
+    <?php
+    return (string)ob_get_clean();
+}

@@ -65,9 +65,20 @@ foreach ($reservasiList as $r) {
     $stmtHistory->execute([$idRes]);
     $history = $stmtHistory->fetchAll();
 
+    // Ambil riwayat permintaan aktivasi untuk reservasi ini
+    $stmtAkt = $pdo->prepare("
+        SELECT id_permintaan, alasan_kode, alasan_teks, status, diputuskan_oleh, catatan_keputusan, dibuat_pada, diputuskan_pada
+        FROM permintaan_aktivasi
+        WHERE id_reservasi = ?
+        ORDER BY id_permintaan DESC
+    ");
+    $stmtAkt->execute([$idRes]);
+    $aktivasiList = $stmtAkt->fetchAll();
+
     $reservasiDetailMap[$idRes] = [
-        'bayarInfo' => $bayarInfo,
-        'history'   => $history
+        'bayarInfo'    => $bayarInfo,
+        'history'      => $history,
+        'aktivasiList' => $aktivasiList,
     ];
 
     if ($r['status'] === 'dikonfirmasi' && $bayarInfo['status'] !== 'lunas') {
@@ -549,42 +560,120 @@ require_once __DIR__ . '/includes/layout/head.php';
                     ? "Hello Joglo Masayu, my reservation #RSV-{$idRes} ({$r['nama_villa']}) has expired. I would like to inquire about rebooking."
                     : "Halo Pengelola Joglo Masayu, reservasi saya #RSV-{$idRes} ({$r['nama_villa']}) telah kedaluwarsa. Saya ingin menanyakan pemesanan ulang. Terima kasih."
                 );
+
+                $aktivasiList = $detail['aktivasiList'] ?? [];
+                $permDiajukan = null;
+                $permTerakhir = $aktivasiList[0] ?? null;
+                foreach ($aktivasiList as $pa) {
+                    if ($pa['status'] === 'diajukan') {
+                        $permDiajukan = $pa;
+                        break;
+                    }
+                }
+                $syaratAktivasi = cek_syarat_ajukan_aktivasi($pdo, $r, $userId);
+                $alasanLabelMap = [
+                    'lupa'          => t('activation.reason_lupa'),
+                    'kendala_bayar' => t('activation.reason_kendala_bayar'),
+                    'menunggu_dana' => t('activation.reason_menunggu_dana'),
+                    'lainnya'       => t('activation.reason_lainnya'),
+                ];
               ?>
-              <div class="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div class="text-xs text-stone-600 space-y-1.5 flex-1">
-                  <div class="flex items-center gap-2 flex-wrap">
-                    <span class="badge-status status-kedaluwarsa text-xs px-2.5 py-0.5 rounded-full font-semibold">
-                      <?= e(t('my_bookings.status_kedaluwarsa')) ?>
-                    </span>
-                    <?php if ($slotMasihTersedia): ?>
-                      <span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px] font-semibold">
-                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                        <span><?= e(t('my_bookings.slot_still_available')) ?></span>
+              <div class="w-full space-y-3">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div class="text-xs text-stone-600 space-y-1.5 flex-1">
+                    <div class="flex items-center gap-2 flex-wrap">
+                      <span class="badge-status status-kedaluwarsa text-xs px-2.5 py-0.5 rounded-full font-semibold">
+                        <?= e(t('my_bookings.status_kedaluwarsa')) ?>
                       </span>
-                    <?php else: ?>
-                      <span class="inline-flex items-center gap-1 text-stone-600 bg-stone-100 border border-stone-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
-                        <span><?= e(t('my_bookings.slot_not_available')) ?></span>
-                      </span>
-                    <?php endif; ?>
+                      <?php if ($slotMasihTersedia): ?>
+                        <span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px] font-semibold">
+                          <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                          <span><?= e(t('my_bookings.slot_still_available')) ?></span>
+                        </span>
+                      <?php else: ?>
+                        <span class="inline-flex items-center gap-1 text-stone-600 bg-stone-100 border border-stone-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
+                          <span><?= e(t('my_bookings.slot_not_available')) ?></span>
+                        </span>
+                      <?php endif; ?>
+                    </div>
+                    <p class="text-stone-600 mb-0">
+                      <?php if (empty($r['batas_bayar_pada'])): ?>
+                        <?= e(t('expiration.expired_not_processed_desc')) ?>
+                      <?php else: ?>
+                        <?= e(t('my_bookings.expired_desc', ['waktu' => $waktuKedaluwarsaStr])) ?>
+                      <?php endif; ?>
+                    </p>
                   </div>
-                  <p class="text-stone-600 mb-0">
-                    <?php if (empty($r['batas_bayar_pada'])): ?>
-                      <?= e(t('expiration.expired_not_processed_desc')) ?>
-                    <?php else: ?>
-                      <?= e(t('my_bookings.expired_desc', ['waktu' => $waktuKedaluwarsaStr])) ?>
+                  <div class="flex items-center gap-2 flex-wrap shrink-0">
+                    <?php if ($syaratAktivasi['boleh']): ?>
+                      <button type="button"
+                        class="btn btn-sm bg-blue-600 hover:bg-blue-700 text-white text-xs py-1.5 px-3 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-sm btn-open-aktivasi-modal"
+                        data-id="<?= $idRes ?>"
+                        data-id-tipe="<?= (int)$r['id_tipe'] ?>"
+                        data-kode="#RSV-<?= $idRes ?>"
+                        data-villa="<?= e($r['nama_villa']) ?>">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                        <span><?= e(t('activation.btn_request')) ?></span>
+                      </button>
                     <?php endif; ?>
-                  </p>
+                    <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>&checkin=<?= e($r['tanggal_checkin']) ?>&checkout=<?= e($r['tanggal_checkout']) ?>&tamu=<?= e($r['jumlah_tamu']) ?>" class="btn btn-sm btn-gold text-xs py-1.5 px-3 inline-flex items-center gap-1.5">
+                      <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                      <span><?= e(t('my_bookings.rebook_same_date')) ?></span>
+                    </a>
+                    <a href="https://wa.me/6281234567890?text=<?= $pesanWaExpired ?>" target="_blank" rel="noopener" class="btn btn-sm btn-ghost text-xs inline-flex items-center gap-1.5 text-emerald-800 border-emerald-200 hover:bg-emerald-50 py-1.5 px-3">
+                      <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.288.043.088.072.191.014.306-.058.115-.087.187-.173.289l-.26.302c-.087.087-.179.182-.077.357.101.174.451.744.969 1.205.666.594 1.229.778 1.403.865.174.087.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/></svg>
+                      <span><?= e(t('my_bookings.btn_whatsapp')) ?></span>
+                    </a>
+                  </div>
                 </div>
-                <div class="flex items-center gap-2 flex-wrap shrink-0">
-                  <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>&checkin=<?= e($r['tanggal_checkin']) ?>&checkout=<?= e($r['tanggal_checkout']) ?>&tamu=<?= e($r['jumlah_tamu']) ?>" class="btn btn-sm btn-gold text-xs py-1.5 px-3 inline-flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                    <span><?= e(t('my_bookings.rebook_same_date')) ?></span>
-                  </a>
-                  <a href="https://wa.me/6281234567890?text=<?= $pesanWaExpired ?>" target="_blank" rel="noopener" class="btn btn-sm btn-ghost text-xs inline-flex items-center gap-1.5 text-emerald-800 border-emerald-200 hover:bg-emerald-50 py-1.5 px-3">
-                    <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.288.043.088.072.191.014.306-.058.115-.087.187-.173.289l-.26.302c-.087.087-.179.182-.077.357.101.174.451.744.969 1.205.666.594 1.229.778 1.403.865.174.087.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/></svg>
-                    <span><?= e(t('my_bookings.btn_whatsapp')) ?></span>
-                  </a>
-                </div>
+
+                <?php if ($permDiajukan): ?>
+                  <?php
+                    $responsJam = defined('RESPONS_AKTIVASI_JAM') ? (int)RESPONS_AKTIVASI_JAM : 24;
+                    $tsBatasResp = min(
+                        strtotime($permDiajukan['dibuat_pada']) + ($responsJam * 3600),
+                        strtotime($r['tanggal_checkin'] . ' 14:00:00')
+                    );
+                    $alasanTampil = $alasanLabelMap[$permDiajukan['alasan_kode']] ?? $permDiajukan['alasan_kode'];
+                  ?>
+                  <div class="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs space-y-2">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div class="font-semibold text-amber-900 flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <span><?= e(t('activation.waiting_title')) ?></span>
+                      </div>
+                      <button type="button"
+                        class="btn btn-sm btn-ghost text-rose-700 border border-rose-300 hover:bg-rose-50 text-[11px] py-1 px-2.5 self-start sm:self-auto btn-batalkan-aktivasi"
+                        data-id-permintaan="<?= (int)$permDiajukan['id_permintaan'] ?>">
+                        <?= e(t('activation.btn_cancel_request')) ?>
+                      </button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-stone-700">
+                      <div><span class="text-stone-500"><?= e(t('activation.waiting_submitted_at')) ?>:</span> <?= e(date('d M Y, H:i', strtotime($permDiajukan['dibuat_pada']))) ?> WIB</div>
+                      <div><span class="text-stone-500"><?= e(t('activation.waiting_deadline')) ?>:</span> <span class="font-semibold"><?= e(date('d M Y, H:i', $tsBatasResp)) ?> WIB</span></div>
+                    </div>
+                    <div class="text-stone-700">
+                      <span class="text-stone-500"><?= e(t('activation.waiting_reason')) ?>:</span> <?= e($alasanTampil) ?>
+                      <?php if ($permDiajukan['alasan_kode'] === 'lainnya' && !empty($permDiajukan['alasan_teks'])): ?>
+                        <div class="mt-1 p-2 bg-white/80 border border-amber-200/70 rounded text-stone-700 italic">"<?= e($permDiajukan['alasan_teks']) ?>"</div>
+                      <?php endif; ?>
+                    </div>
+                  </div>
+                <?php elseif ($permTerakhir && $permTerakhir['status'] === 'ditolak'): ?>
+                  <div class="p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div class="text-rose-900">
+                      <span class="font-semibold"><?= e(t('activation.rejected_title')) ?>:</span>
+                      <span><?= e($permTerakhir['catatan_keputusan'] ?: '-') ?></span>
+                    </div>
+                    <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>" class="btn btn-sm btn-ghost border-rose-300 text-rose-800 hover:bg-rose-100 text-[11px] py-1 px-2.5 shrink-0 self-start sm:self-auto">
+                      <?= e(t('activation.btn_choose_other_date')) ?>
+                    </a>
+                  </div>
+                <?php elseif ($permTerakhir && $permTerakhir['status'] === 'kedaluwarsa'): ?>
+                  <div class="p-2.5 bg-stone-50 border border-stone-200 rounded-lg text-[11px] text-stone-600">
+                    <?= e(t('activation.expired_req_note')) ?>
+                  </div>
+                <?php endif; ?>
               </div>
 
             <?php else: ?>
@@ -967,7 +1056,239 @@ document.addEventListener('DOMContentLoaded', function() {
 
   updateCountdowns();
   setInterval(updateCountdowns, 1000);
+
+  // Dialog Pengajuan Aktivasi Ulang (role="dialog", focus trap, Esc menutup)
+  var modalAkt = document.getElementById('modal-aktivasi-ulang');
+  var formAkt = document.getElementById('form-aktivasi-ulang');
+  var aktIdResInput = document.getElementById('akt-id-reservasi');
+  var aktSubInfo = document.getElementById('akt-sub-info');
+  var aktTeksWrap = document.getElementById('akt-alasan-teks-wrap');
+  var aktTeksArea = document.getElementById('akt-alasan-teks');
+  var aktCounter = document.getElementById('akt-char-counter');
+  var aktSubmitBtn = document.getElementById('akt-submit-btn');
+  var aktPenuhBox = document.getElementById('akt-penuh-box');
+  var aktPilihTglBtn = document.getElementById('akt-pilih-tgl-lain');
+  var aktLastTrigger = null;
+
+  function validateAktForm() {
+    if (!formAkt) return false;
+    var selected = formAkt.querySelector('input[name="alasan_kode"]:checked');
+    if (!selected) {
+      aktSubmitBtn.disabled = true;
+      return false;
+    }
+    if (selected.value === 'lainnya') {
+      aktTeksWrap.classList.remove('hidden');
+      var val = aktTeksArea.value.trim();
+      aktCounter.textContent = aktTeksArea.value.length + '/300';
+      var ok = val.length >= 10 && val.length <= 300;
+      aktSubmitBtn.disabled = !ok;
+      return ok;
+    } else {
+      aktTeksWrap.classList.add('hidden');
+      aktSubmitBtn.disabled = false;
+      return true;
+    }
+  }
+
+  function closeAktModal() {
+    if (!modalAkt) return;
+    modalAkt.classList.add('hidden');
+    document.body.style.overflow = '';
+    if (aktLastTrigger && typeof aktLastTrigger.focus === 'function') {
+      aktLastTrigger.focus();
+    }
+  }
+
+  if (modalAkt && formAkt) {
+    document.querySelectorAll('.btn-open-aktivasi-modal').forEach(function(btn) {
+      btn.addEventListener('click', function() {
+        aktLastTrigger = this;
+        aktIdResInput.value = this.getAttribute('data-id');
+        aktSubInfo.textContent = this.getAttribute('data-kode') + ' — ' + this.getAttribute('data-villa');
+        aktPilihTglBtn.href = 'reservasi.php?id_tipe=' + encodeURIComponent(this.getAttribute('data-id-tipe') || '');
+        formAkt.reset();
+        aktTeksWrap.classList.add('hidden');
+        aktPenuhBox.classList.add('hidden');
+        aktCounter.textContent = '0/300';
+        aktSubmitBtn.disabled = true;
+        modalAkt.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        var firstRadio = formAkt.querySelector('input[name="alasan_kode"]');
+        if (firstRadio) firstRadio.focus();
+      });
+    });
+
+    modalAkt.querySelectorAll('.close-modal-aktivasi').forEach(function(el) {
+      el.addEventListener('click', closeAktModal);
+    });
+
+    modalAkt.addEventListener('click', function(e) {
+      if (e.target === modalAkt) closeAktModal();
+    });
+
+    // Focus trap & Esc
+    modalAkt.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeAktModal();
+        return;
+      }
+      if (e.key === 'Tab') {
+        var focusables = Array.from(modalAkt.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), textarea:not([disabled])')).filter(function(el) {
+          return el.offsetParent !== null;
+        });
+        if (!focusables.length) return;
+        var first = focusables[0];
+        var last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
+
+    formAkt.querySelectorAll('input[name="alasan_kode"]').forEach(function(radio) {
+      radio.addEventListener('change', validateAktForm);
+    });
+    if (aktTeksArea) {
+      aktTeksArea.addEventListener('input', validateAktForm);
+    }
+
+    formAkt.addEventListener('submit', function(e) {
+      e.preventDefault();
+      if (!validateAktForm()) return;
+      aktSubmitBtn.disabled = true;
+      var fd = new FormData(formAkt);
+      fetch('api/aktivasi-ulang.php', {
+        method: 'POST',
+        body: fd
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.ok) {
+          closeAktModal();
+          if (typeof showToast === 'function') {
+            showToast(data.pesan || 'Berhasil', data.mode === 'otomatis' ? 'success' : 'info');
+          }
+          setTimeout(function() { window.location.reload(); }, 900);
+        } else if (data.mode === 'penuh') {
+          aktPenuhBox.classList.remove('hidden');
+          if (typeof showToast === 'function') {
+            showToast(data.pesan || 'Tanggal sudah dipesan', 'warning');
+          }
+        } else {
+          aktSubmitBtn.disabled = false;
+          if (typeof showToast === 'function') {
+            showToast(data.pesan || 'Gagal mengirim permintaan', 'error');
+          }
+        }
+      })
+      .catch(function() {
+        aktSubmitBtn.disabled = false;
+        if (typeof showToast === 'function') {
+          showToast('Terjadi kesalahan jaringan.', 'error');
+        }
+      });
+    });
+  }
+
+  // Batalkan permintaan aktivasi yang sedang diajukan
+  document.querySelectorAll('.btn-batalkan-aktivasi').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var idPerm = this.getAttribute('data-id-permintaan');
+      var self = this;
+      self.disabled = true;
+      var fd = new FormData();
+      fd.append('csrf_token', <?= json_encode(csrf_token()) ?>);
+      fd.append('aksi', 'batalkan_aktivasi');
+      fd.append('id_permintaan', idPerm);
+
+      fetch('api/aktivasi-ulang.php', {
+        method: 'POST',
+        body: fd
+      })
+      .then(function(r) { return r.json(); })
+      .then(function(data) {
+        if (data.ok) {
+          if (typeof showToast === 'function') showToast(data.pesan, 'info');
+          setTimeout(function() { window.location.reload(); }, 700);
+        } else {
+          self.disabled = false;
+          if (typeof showToast === 'function') showToast(data.pesan || 'Gagal membatalkan', 'error');
+        }
+      })
+      .catch(function() {
+        self.disabled = false;
+        if (typeof showToast === 'function') showToast('Terjadi kesalahan jaringan.', 'error');
+      });
+    });
+  });
 });
 </script>
+
+<!-- Dialog Pengajuan Aktivasi Ulang -->
+<div id="modal-aktivasi-ulang" class="fixed inset-0 z-50 hidden bg-stone-900/60 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-labelledby="modal-aktivasi-title">
+  <div class="bg-white rounded-2xl shadow-xl border border-stone-200 w-full max-w-lg p-5 sm:p-6 max-h-[92vh] overflow-y-auto">
+    <div class="flex items-start justify-between gap-3 pb-3 border-b border-stone-200 mb-4">
+      <div>
+        <h3 id="modal-aktivasi-title" class="font-serif text-lg font-bold text-stone-900 mb-0.5"><?= e(t('activation.dialog_title')) ?></h3>
+        <p id="akt-sub-info" class="text-xs text-stone-500 mb-0"></p>
+      </div>
+      <button type="button" class="text-stone-400 hover:text-stone-700 text-xl font-bold p-1 leading-none close-modal-aktivasi" aria-label="<?= e(t('activation.btn_cancel')) ?>">&times;</button>
+    </div>
+
+    <form id="form-aktivasi-ulang">
+      <?= csrf_field() ?>
+      <input type="hidden" name="aksi" value="ajukan_aktivasi" />
+      <input type="hidden" name="id_reservasi" id="akt-id-reservasi" value="" />
+
+      <div class="p-3 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900 mb-4 leading-relaxed">
+        <?= e(t('activation.dialog_desc')) ?>
+      </div>
+
+      <fieldset class="space-y-2.5 mb-4">
+        <legend class="sr-only"><?= e(t('activation.dialog_title')) ?></legend>
+        <?php
+          $radioOpsi = [
+              'lupa'          => t('activation.reason_lupa'),
+              'kendala_bayar' => t('activation.reason_kendala_bayar'),
+              'menunggu_dana' => t('activation.reason_menunggu_dana'),
+              'lainnya'       => t('activation.reason_lainnya'),
+          ];
+          foreach ($radioOpsi as $val => $lbl):
+        ?>
+          <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-stone-200 hover:border-amber-400 hover:bg-amber-50/40 cursor-pointer text-xs text-stone-800 transition-colors">
+            <input type="radio" name="alasan_kode" value="<?= e($val) ?>" class="mt-0.5 text-amber-700 focus:ring-amber-500" />
+            <span><?= e($lbl) ?></span>
+          </label>
+        <?php endforeach; ?>
+      </fieldset>
+
+      <div id="akt-alasan-teks-wrap" class="hidden mb-4">
+        <div class="flex items-center justify-between text-xs mb-1">
+          <label for="akt-alasan-teks" class="font-semibold text-stone-700"><?= e(t('activation.other_label')) ?></label>
+          <span id="akt-char-counter" class="text-stone-500 font-mono">0/300</span>
+        </div>
+        <textarea id="akt-alasan-teks" name="alasan_teks" rows="3" maxlength="300" placeholder="<?= e(t('activation.other_placeholder')) ?>" class="form-control w-full text-xs rounded-xl border-stone-300"></textarea>
+      </div>
+
+      <div id="akt-penuh-box" class="hidden mb-4 p-3 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <span><?= e(t('activation.date_full_msg')) ?></span>
+        <a id="akt-pilih-tgl-lain" href="reservasi.php" class="btn btn-sm btn-gold text-xs py-1 px-3 shrink-0"><?= e(t('activation.btn_choose_other_date')) ?></a>
+      </div>
+
+      <div class="flex items-center justify-end gap-2.5 pt-3 border-t border-stone-100">
+        <button type="button" class="btn btn-sm btn-ghost text-xs py-2 px-4 close-modal-aktivasi"><?= e(t('activation.btn_cancel')) ?></button>
+        <button type="submit" id="akt-submit-btn" disabled class="btn btn-sm bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs py-2 px-5 rounded-lg font-semibold">
+          <?= e(t('activation.btn_submit')) ?>
+        </button>
+      </div>
+    </form>
+  </div>
+</div>
 
 <?php require_once __DIR__ . '/includes/layout/foot.php'; ?>
