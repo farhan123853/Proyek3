@@ -71,6 +71,7 @@ erDiagram
         enum rencana_bayar "online, tunai"
         datetime kedaluwarsa_pada "Nullable"
         tinyint perpanjang_kali "Default 0"
+        tinyint aktivasi_kali "Default 0"
         decimal harga_weekday_saat_pesan
         decimal harga_weekend_saat_pesan
         decimal harga_extrabed_saat_pesan
@@ -97,6 +98,20 @@ erDiagram
         int oleh_pengguna FK "Nullable"
         varchar alasan
         datetime dibuat_pada
+    }
+
+    PERMINTAAN_AKTIVASI {
+        int id_permintaan PK
+        int id_reservasi FK
+        int id_pelanggan FK
+        enum alasan_kode "lupa, kendala_bayar, menunggu_dana, lainnya"
+        varchar alasan_teks "Nullable"
+        enum status "diajukan, disetujui, ditolak, kedaluwarsa, dibatalkan"
+        int diputuskan_oleh FK "Nullable"
+        varchar catatan_keputusan "Nullable"
+        datetime dibuat_pada
+        datetime diputuskan_pada "Nullable"
+        int diajukan_key UK
     }
 
     PEMBAYARAN {
@@ -187,6 +202,7 @@ Menyimpan transaksi permohonan reservasi villa baik secara online oleh pelanggan
 | `rencana_bayar` | `ENUM` | No | Pilihan kanal pelunasan tamu: `'online'`, `'tunai'` (default: `'online'`) |
 | `kedaluwarsa_pada` | `DATETIME` | Yes | Waktu aktual reservasi ditutup otomatis karena lewat batas bayar (WIB) |
 | `perpanjang_kali` | `TINYINT` | No | Frekuensi perpanjangan batas bayar oleh pengelola (default: 0, maks: 2) |
+| `aktivasi_kali` | `TINYINT` | No | Frekuensi aktivasi ulang reservasi kedaluwarsa (default: 0) |
 | `harga_weekday_saat_pesan` | `DECIMAL(12,2)` | No | Snapshot tarif weekday saat transaksi dibuat |
 | `harga_weekend_saat_pesan` | `DECIMAL(12,2)` | No | Snapshot tarif weekend saat transaksi dibuat |
 | `harga_extrabed_saat_pesan` | `DECIMAL(12,2)` | No | Snapshot tarif extra bed saat transaksi dibuat |
@@ -269,6 +285,25 @@ Mencatat seluruh rekam jejak audit mutasi status reservasi (pengajuan, konfirmas
 | `oleh_pengguna` | `INT` | Yes | FK ke `pengguna.id_pengguna` (staf / tamu yang mengubah status, atau `NULL` jika diproses oleh sistem otomatis) |
 | `alasan` | `VARCHAR(200)` | Yes | Keterangan atau alasan perubahan status |
 | `dibuat_pada` | `DATETIME` | No | Waktu pencatatan log transaksi (WIB) |
+
+---
+
+### Tabel 8: `permintaan_aktivasi`
+Menyimpan pengajuan aktivasi ulang oleh pelanggan untuk reservasi berstatus `'kedaluwarsa'` akibat melewati batas pembayaran, beserta keputusan otomatis maupun manual oleh pengelola.
+
+| Nama Kolom | Tipe Data | Nullable | Keterangan |
+|---|---|---|---|
+| `id_permintaan` | `INT` | No | Primary Key, Auto Increment |
+| `id_reservasi` | `INT` | No | FK ke `reservasi.id_reservasi` (`ON DELETE RESTRICT ON UPDATE RESTRICT`) |
+| `id_pelanggan` | `INT` | No | FK ke `pengguna.id_pengguna` |
+| `alasan_kode` | `ENUM` | No | `'lupa'`, `'kendala_bayar'`, `'menunggu_dana'`, `'lainnya'` |
+| `alasan_teks` | `VARCHAR(300)` | Yes | Penjelasan khusus jika `alasan_kode = 'lainnya'` (10–300 karakter) |
+| `status` | `ENUM` | No | `'diajukan'`, `'disetujui'`, `'ditolak'`, `'kedaluwarsa'`, `'dibatalkan'` (default: `'diajukan'`) |
+| `diputuskan_oleh` | `INT` | Yes | FK ke `pengguna.id_pengguna` (ID Pengelola, atau `NULL` untuk keputusan sistem otomatis/kedaluwarsa) |
+| `catatan_keputusan` | `VARCHAR(200)` | Yes | Catatan sistem atau pengelola saat menyetujui/menolak |
+| `dibuat_pada` | `DATETIME` | No | Waktu pengajuan dibuat (WIB) |
+| `diputuskan_pada` | `DATETIME` | Yes | Waktu keputusan diambil (WIB) |
+| `diajukan_key` | `INT` | Yes | Stored Generated (`IF(status='diajukan', id_reservasi, NULL)`), `UNIQUE INDEX` menjamin maks 1 permintaan `'diajukan'` per reservasi |
 
 ---
 

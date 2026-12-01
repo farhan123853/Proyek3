@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS `reservasi` (
   `rencana_bayar` ENUM('online', 'tunai') NOT NULL DEFAULT 'online',
   `kedaluwarsa_pada` DATETIME NULL,
   `perpanjang_kali` TINYINT NOT NULL DEFAULT 0,
+  `aktivasi_kali` TINYINT NOT NULL DEFAULT 0,
   `harga_weekday_saat_pesan` DECIMAL(12,2) NOT NULL,
   `harga_weekend_saat_pesan` DECIMAL(12,2) NOT NULL,
   `harga_extrabed_saat_pesan` DECIMAL(12,2) NOT NULL,
@@ -148,6 +149,27 @@ CREATE TABLE IF NOT EXISTS `reservasi_log` (
   INDEX `idx_reservasi_log_dibuat` (`dibuat_pada`),
   CONSTRAINT `fk_reservasi_log_reservasi` FOREIGN KEY (`id_reservasi`) REFERENCES `reservasi` (`id_reservasi`) ON DELETE CASCADE ON UPDATE CASCADE,
   CONSTRAINT `fk_reservasi_log_pengguna` FOREIGN KEY (`oleh_pengguna`) REFERENCES `pengguna` (`id_pengguna`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- 7. Tabel Permintaan Aktivasi Ulang Reservasi Kedaluwarsa
+CREATE TABLE IF NOT EXISTS `permintaan_aktivasi` (
+  `id_permintaan` INT AUTO_INCREMENT PRIMARY KEY,
+  `id_reservasi` INT NOT NULL,
+  `id_pelanggan` INT NOT NULL,
+  `alasan_kode` ENUM('lupa', 'kendala_bayar', 'menunggu_dana', 'lainnya') NOT NULL,
+  `alasan_teks` VARCHAR(300) NULL,
+  `status` ENUM('diajukan', 'disetujui', 'ditolak', 'kedaluwarsa', 'dibatalkan') NOT NULL DEFAULT 'diajukan',
+  `diputuskan_oleh` INT NULL,
+  `catatan_keputusan` VARCHAR(200) NULL,
+  `dibuat_pada` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `diputuskan_pada` DATETIME NULL,
+  `diajukan_key` INT GENERATED ALWAYS AS (IF(`status` = 'diajukan', `id_reservasi`, NULL)) STORED,
+  UNIQUE INDEX `uq_permintaan_aktivasi_diajukan` (`diajukan_key`),
+  INDEX `idx_permintaan_reservasi_status` (`id_reservasi`, `status`),
+  INDEX `idx_permintaan_status_dibuat` (`status`, `dibuat_pada`),
+  CONSTRAINT `fk_permintaan_reservasi` FOREIGN KEY (`id_reservasi`) REFERENCES `reservasi` (`id_reservasi`) ON DELETE RESTRICT ON UPDATE RESTRICT,
+  CONSTRAINT `fk_permintaan_pelanggan` FOREIGN KEY (`id_pelanggan`) REFERENCES `pengguna` (`id_pengguna`) ON DELETE RESTRICT ON UPDATE CASCADE,
+  CONSTRAINT `fk_permintaan_pemutus` FOREIGN KEY (`diputuskan_oleh`) REFERENCES `pengguna` (`id_pengguna`) ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

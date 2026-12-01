@@ -56,6 +56,18 @@ if (!defined('PEMBAYARAN_CHECKIN_BATAS_JAM')) {
 if (!defined('RESPONS_BATAS_JAM')) {
     define('RESPONS_BATAS_JAM', (int)($config['RESPONS_BATAS_JAM'] ?? 48));
 }
+if (!defined('AKTIVASI_MAKS')) {
+    define('AKTIVASI_MAKS', (int)($config['AKTIVASI_MAKS'] ?? 1));
+}
+if (!defined('RESPONS_AKTIVASI_JAM')) {
+    define('RESPONS_AKTIVASI_JAM', (int)($config['RESPONS_AKTIVASI_JAM'] ?? 24));
+}
+if (!defined('AKTIVASI_OTOMATIS_BATAS')) {
+    define('AKTIVASI_OTOMATIS_BATAS', (int)($config['AKTIVASI_OTOMATIS_BATAS'] ?? 2));
+}
+if (!defined('JENDELA_KEDALUWARSA_HARI')) {
+    define('JENDELA_KEDALUWARSA_HARI', (int)($config['JENDELA_KEDALUWARSA_HARI'] ?? 90));
+}
 
 // 4. Tentukan BASE_URL untuk <base href="...">
 if (!defined('BASE_URL')) {
