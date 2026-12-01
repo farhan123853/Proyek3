@@ -86,4 +86,5 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/google_auth.php';
 require_once __DIR__ . '/email_verification.php';
 require_once __DIR__ . '/kedaluwarsa.php';
+require_once __DIR__ . '/aktivasi.php';
 

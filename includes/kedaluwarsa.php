@@ -325,6 +325,12 @@ function expire_reservasi_lewat_batas(?PDO $pdo = null, int $limit = 50): array
         }
     }
 
+    // Tutup permintaan aktivasi ulang 'diajukan' yang melewati batas respons atau jam check-in
+    if (function_exists('expire_permintaan_aktivasi_lewat_batas')) {
+        $hasilAktivasi = expire_permintaan_aktivasi_lewat_batas($pdo, $limit);
+        $hasil['aktivasi_kedaluwarsa'] = $hasilAktivasi['kedaluwarsa'];
+    }
+
     return $hasil;
 }
 

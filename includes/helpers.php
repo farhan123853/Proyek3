@@ -1118,14 +1118,31 @@ function proses_status_transaksi_midtrans(string $orderId, array $statusData): a
                 }
 
                 if (!$adaPenuh) {
+                    // Cek apakah ada permintaan aktivasi 'diajukan' pada reservasi ini (Aturan 7)
+                    $stmtCekPerm = $db->prepare("SELECT id_permintaan FROM permintaan_aktivasi WHERE id_reservasi = ? AND status = 'diajukan' LIMIT 1 FOR UPDATE");
+                    $stmtCekPerm->execute([$currP['id_reservasi']]);
+                    $idPermDiajukan = $stmtCekPerm->fetchColumn();
+
                     // Tanggal masih kosong -> reservasi kembali 'dikonfirmasi'
                     $stmtReaktif = $db->prepare("
                         UPDATE reservasi 
                         SET status = 'dikonfirmasi',
-                            kedaluwarsa_pada = NULL
+                            kedaluwarsa_pada = NULL" . ($idPermDiajukan ? ", aktivasi_kali = aktivasi_kali + 1" : "") . "
                         WHERE id_reservasi = ?
                     ");
                     $stmtReaktif->execute([$currP['id_reservasi']]);
+
+                    if ($idPermDiajukan) {
+                        $stmtUpPerm = $db->prepare("
+                            UPDATE permintaan_aktivasi
+                            SET status = 'disetujui',
+                                diputuskan_oleh = NULL,
+                                catatan_keputusan = 'pembayaran diterima',
+                                diputuskan_pada = NOW()
+                            WHERE id_permintaan = ? AND status = 'diajukan'
+                        ");
+                        $stmtUpPerm->execute([(int)$idPermDiajukan]);
+                    }
 
                     catat_reservasi_log(
                         $db,
@@ -1135,6 +1152,11 @@ function proses_status_transaksi_midtrans(string $orderId, array $statusData): a
                         null,
                         'aktif kembali karena pembayaran terlambat'
                     );
+
+                    // Tolak otomatis permintaan aktivasi lain pada tanggal yang kini penuh (Aturan 5)
+                    if (function_exists('tolak_permintaan_aktivasi_bentrok')) {
+                        tolak_permintaan_aktivasi_bentrok($db, (int)$reservasi['id_tipe'], $reservasi['tanggal_checkin'], $reservasi['tanggal_checkout']);
+                    }
 
                     // Catat pembayaran lunas normal
                     $stmtUpdate = $db->prepare("
@@ -1169,6 +1191,31 @@ function proses_status_transaksi_midtrans(string $orderId, array $statusData): a
                         WHERE id_pembayaran = ?
                     ");
                     $stmtUpdate->execute([$metodeKelompok, $paymentType, $transactionId, $bankAtauToko, $kodePembayaran, $kedaluwarsaPada, $kodePembayaran, $catatanBentrok, $dibayarPada, $currP['id_pembayaran']]);
+
+                    // Jika ada permintaan aktivasi 'diajukan', tolak otomatis karena tanggal sudah terisi (Aturan 7)
+                    $stmtCekPermBentrok = $db->prepare("SELECT id_permintaan FROM permintaan_aktivasi WHERE id_reservasi = ? AND status = 'diajukan' LIMIT 1 FOR UPDATE");
+                    $stmtCekPermBentrok->execute([$currP['id_reservasi']]);
+                    $idPermBentrok = $stmtCekPermBentrok->fetchColumn();
+                    if ($idPermBentrok) {
+                        $stmtTolakPerm = $db->prepare("
+                            UPDATE permintaan_aktivasi
+                            SET status = 'ditolak',
+                                diputuskan_oleh = NULL,
+                                catatan_keputusan = 'tanggal sudah dipesan',
+                                diputuskan_pada = NOW()
+                            WHERE id_permintaan = ? AND status = 'diajukan'
+                        ");
+                        $stmtTolakPerm->execute([(int)$idPermBentrok]);
+                        catat_reservasi_log(
+                            $db,
+                            (int)$currP['id_reservasi'],
+                            'kedaluwarsa',
+                            'kedaluwarsa',
+                            null,
+                            'Permintaan aktivasi ditolak otomatis saat pembayaran terlambat: tanggal sudah dipesan'
+                        );
+                    }
+
                     error_log("PERINGATAN PEMBAYARAN TERLAMBAT BENTROK: order_id {$orderId} tiba untuk reservasi kedaluwarsa #{$currP['id_reservasi']} namun tanggal sudah terisi.");
                 }
             } else {

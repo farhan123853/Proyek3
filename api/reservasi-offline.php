@@ -187,6 +187,11 @@ try {
     $idReservasi = (int)$pdo->lastInsertId();
     catat_reservasi_log($pdo, $idReservasi, null, 'dikonfirmasi', $userId, 'Reservasi offline dibuat langsung (' . $sumber . ')');
 
+    // Tolak otomatis permintaan aktivasi pada tanggal yang kini penuh (Aturan 5)
+    if (function_exists('tolak_permintaan_aktivasi_bentrok')) {
+        tolak_permintaan_aktivasi_bentrok($pdo, $idTipe, $checkin, $checkout);
+    }
+
     // Jika catat_tunai=true, buat record pembayaran tunai ATOMIK dengan kode transaksi angka unik
     $kodeTransaksiOffline = null;
     if ($catatTunai) {

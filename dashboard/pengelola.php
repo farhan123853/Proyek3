@@ -29,10 +29,26 @@ $villasList = $pdo->query("SELECT id_tipe, nama, kapasitas_maks FROM tipe_villa 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi'])) {
     csrf_verify();
 
-    $idReservasi = (int)($_POST['id_reservasi'] ?? 0);
-    $aksi        = trim($_POST['aksi'] ?? '');
+    $idReservasi  = (int)($_POST['id_reservasi'] ?? 0);
+    $idPermintaan = (int)($_POST['id_permintaan'] ?? 0);
+    $aksi         = trim($_POST['aksi'] ?? '');
 
-    if ($idReservasi && in_array($aksi, ['konfirmasi', 'tolak', 'batalkan_offline', 'perpanjang', 'aktifkan_kembali'], true)) {
+    if ($idPermintaan && in_array($aksi, ['setujui_aktivasi', 'tolak_aktivasi'], true)) {
+        $catatanKeputusan = trim($_POST['catatan_keputusan'] ?? '');
+        if ($aksi === 'setujui_aktivasi') {
+            $res = setujui_aktivasi($idPermintaan, $currentUserId, $catatanKeputusan, $pdo);
+        } else {
+            $res = tolak_aktivasi($idPermintaan, $currentUserId, $catatanKeputusan, $pdo);
+        }
+        if ($res['ok']) {
+            flash_set('success', $res['pesan']);
+        } else {
+            flash_set('danger', $res['pesan']);
+        }
+        redirect('dashboard/pengelola.php?status=permintaan_aktivasi');
+    }
+
+    if ($idReservasi && in_array($aksi, ['konfirmasi', 'tolak', 'batalkan_offline', 'perpanjang'], true)) {
         if ($aksi === 'tolak') {
             // PENEGAKAN ATURAN BISNIS DI SERVER:
             // Reservasi dengan pembayaran 'lunas' tidak boleh ditolak atau dibatalkan oleh Pengelola
@@ -97,8 +113,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi'])) {
                 $stmtKonfirmasi->execute([$currentUserId, $batasBayar, $idReservasi]);
                 catat_reservasi_log($pdo, $idReservasi, 'menunggu', 'dikonfirmasi', $currentUserId, 'Dikonfirmasi oleh Pengelola');
 
+                // 5. Tolak otomatis permintaan aktivasi ulang pada tanggal yang kini penuh (Aturan 5)
+                if (function_exists('tolak_permintaan_aktivasi_bentrok')) {
+                    tolak_permintaan_aktivasi_bentrok($pdo, (int)$target['id_tipe'], $target['tanggal_checkin'], $target['tanggal_checkout']);
+                }
+
+                // 6. Cek penanda penyalahgunaan (Aturan 9): apakah pelanggan sudah punya >= 2 reservasi dikonfirmasi belum dibayar
+                $jmlBelumBayarLain = (!empty($target['id_pelanggan']) && function_exists('hitung_reservasi_dikonfirmasi_belum_bayar'))
+                    ? hitung_reservasi_dikonfirmasi_belum_bayar($pdo, (int)$target['id_pelanggan'], $idReservasi)
+                    : 0;
+
                 $pdo->commit();
-                flash_set('success', "Reservasi #RSV-{$idReservasi} berhasil dikonfirmasi!");
+                if ($jmlBelumBayarLain >= 2) {
+                    flash_set('warning', "Reservasi #RSV-{$idReservasi} berhasil dikonfirmasi! PERINGATAN: Pelanggan ini sudah memiliki {$jmlBelumBayarLain} reservasi lain berstatus dikonfirmasi yang belum dibayar.");
+                } else {
+                    flash_set('success', "Reservasi #RSV-{$idReservasi} berhasil dikonfirmasi!");
+                }
                 redirect('dashboard/pengelola.php');
             } catch (Exception $e) {
                 if ($pdo->inTransaction()) {
@@ -144,15 +174,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['aksi'])) {
             $tambahJam = (int)($_POST['tambah_jam'] ?? 0);
             $alasan = trim($_POST['alasan'] ?? '');
             $res = pengelola_perpanjang_batas_bayar($idReservasi, $currentUserId, $tambahJam, $alasan, $pdo);
-            if ($res['ok']) {
-                flash_set('success', $res['pesan']);
-            } else {
-                flash_set('danger', $res['pesan']);
-            }
-            redirect('dashboard/pengelola.php');
-        } elseif ($aksi === 'aktifkan_kembali') {
-            $alasan = trim($_POST['alasan'] ?? '');
-            $res = pengelola_aktifkan_kembali_reservasi($idReservasi, $currentUserId, $alasan, $pdo);
             if ($res['ok']) {
                 flash_set('success', $res['pesan']);
             } else {
