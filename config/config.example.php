@@ -27,6 +27,7 @@ return [
     // Sesuaikan bila menggunakan subfolder di XAMPP, misal: 'http://localhost/website'
     'APP_NAME'   => 'Villa Joglo Masayu',
     'APP_URL'    => 'http://localhost:8000',
+    'APP_ENV'    => 'development',
     'APP_DEBUG'  => true,
 
     // External Email Verification API
