@@ -20,7 +20,14 @@ return [
     'MIDTRANS_SERVER_KEY'    => 'SB-Mid-server-ISI_DI_SINI',
     'MIDTRANS_CLIENT_KEY'    => 'SB-Mid-client-ISI_DI_SINI',
     'MIDTRANS_IS_PRODUCTION' => false,
-    'PEMBAYARAN_BATAS_JAM'   => 24,
+    'PEMBAYARAN_BATAS_JAM'         => 24,
+    'PEMBAYARAN_BATAS_MIN_JAM'     => 2,
+    'PEMBAYARAN_CHECKIN_BATAS_JAM' => 12,
+    'RESPONS_BATAS_JAM'            => 48,
+    'AKTIVASI_MAKS'                => 1,
+    'RESPONS_AKTIVASI_JAM'         => 24,
+    'AKTIVASI_OTOMATIS_BATAS'      => 2,
+    'JENDELA_KEDALUWARSA_HARI'     => 90,
 
     // ── Aplikasi & URL ───────────────────────────────────────
     // Digunakan sebagai <base href="..."> untuk konsistensi tautan dan path aset.

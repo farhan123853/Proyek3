@@ -63,52 +63,70 @@ if (!empty($errors)) {
     json_response(['ok' => false, 'pesan' => implode(' ', $errors), 'errors' => $errors], 422);
 }
 
-// Pastikan tipe villa ada
-$stmtV = $pdo->prepare("SELECT nama FROM tipe_villa WHERE id_tipe = ? LIMIT 1");
-$stmtV->execute([$idTipe]);
-$villa = $stmtV->fetch(PDO::FETCH_ASSOC);
-if (!$villa) {
-    json_response(['ok' => false, 'pesan' => t('offline.error_tipe_invalid')], 404);
-}
+// Pastikan tipe villa ada dan jalankan dalam transaksi dengan kunci tipe_villa
+try {
+    $pdo->beginTransaction();
 
-// Cek apakah rentang memotong reservasi 'dikonfirmasi' (tolak jika ya)
-$stmtKonflik = $pdo->prepare("
-    SELECT id_reservasi, tanggal_checkin, tanggal_checkout
-    FROM reservasi
-    WHERE id_tipe = ?
-      AND status  = 'dikonfirmasi'
-      AND tanggal_checkin  < ?
-      AND tanggal_checkout > ?
-    LIMIT 5
-");
-$stmtKonflik->execute([$idTipe, $selesai, $mulai]);
-$konflik = $stmtKonflik->fetchAll(PDO::FETCH_ASSOC);
+    $stmtV = $pdo->prepare("SELECT nama FROM tipe_villa WHERE id_tipe = ? FOR UPDATE");
+    $stmtV->execute([$idTipe]);
+    $villa = $stmtV->fetch(PDO::FETCH_ASSOC);
+    if (!$villa) {
+        $pdo->rollBack();
+        json_response(['ok' => false, 'pesan' => t('offline.error_tipe_invalid')], 404);
+    }
 
-if (!empty($konflik)) {
-    $listStr = implode(', ', array_map(
-        fn($r) => "#RSV-{$r['id_reservasi']} ({$r['tanggal_checkin']} s.d. {$r['tanggal_checkout']})",
-        $konflik
-    ));
+    // Cek apakah rentang memotong reservasi 'dikonfirmasi' (tolak jika ya)
+    $stmtKonflik = $pdo->prepare("
+        SELECT id_reservasi, tanggal_checkin, tanggal_checkout
+        FROM reservasi
+        WHERE id_tipe = ?
+          AND status  = 'dikonfirmasi'
+          AND tanggal_checkin  < ?
+          AND tanggal_checkout > ?
+        LIMIT 5
+    ");
+    $stmtKonflik->execute([$idTipe, $selesai, $mulai]);
+    $konflik = $stmtKonflik->fetchAll(PDO::FETCH_ASSOC);
+
+    if (!empty($konflik)) {
+        $pdo->rollBack();
+        $listStr = implode(', ', array_map(
+            fn($r) => "#RSV-{$r['id_reservasi']} ({$r['tanggal_checkin']} s.d. {$r['tanggal_checkout']})",
+            $konflik
+        ));
+        json_response([
+            'ok'    => false,
+            'pesan' => t('block.error_overlap_reservasi', ['list' => $listStr])
+        ], 409);
+    }
+
+    // Insert blokir
+    $stmtInsert = $pdo->prepare("
+        INSERT INTO blokir_tanggal (id_tipe, tanggal_mulai, tanggal_selesai, alasan, dibuat_oleh, dibuat_pada)
+        VALUES (?, ?, ?, ?, ?, NOW())
+    ");
+    $stmtInsert->execute([$idTipe, $mulai, $selesai, $alasan, $userId]);
+    $idBlokir = (int)$pdo->lastInsertId();
+
+    // Tolak otomatis permintaan aktivasi ulang pada tanggal yang kini penuh (Aturan 5)
+    if (function_exists('tolak_permintaan_aktivasi_bentrok')) {
+        tolak_permintaan_aktivasi_bentrok($pdo, $idTipe, $mulai, $selesai);
+    }
+
+    $pdo->commit();
+
     json_response([
-        'ok'    => false,
-        'pesan' => t('block.error_overlap_reservasi', ['list' => $listStr])
-    ], 409);
+        'ok'        => true,
+        'id_blokir' => $idBlokir,
+        'pesan'     => t('block.success', [
+            'villa'   => $villa['nama'],
+            'mulai'   => $mulai,
+            'selesai' => $selesai
+        ])
+    ]);
+} catch (\Exception $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    json_response(['ok' => false, 'pesan' => 'Terjadi kesalahan saat menyimpan blokir tanggal.'], 500);
 }
-
-// Insert blokir
-$stmtInsert = $pdo->prepare("
-    INSERT INTO blokir_tanggal (id_tipe, tanggal_mulai, tanggal_selesai, alasan, dibuat_oleh, dibuat_pada)
-    VALUES (?, ?, ?, ?, ?, NOW())
-");
-$stmtInsert->execute([$idTipe, $mulai, $selesai, $alasan, $userId]);
-$idBlokir = (int)$pdo->lastInsertId();
-
-json_response([
-    'ok'       => true,
-    'id_blokir' => $idBlokir,
-    'pesan'    => t('block.success', [
-        'villa'  => $villa['nama'],
-        'mulai'  => $mulai,
-        'selesai' => $selesai
-    ])
-]);

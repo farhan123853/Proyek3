@@ -13,6 +13,8 @@ erDiagram
     PENGGUNA ||--o{ EMAIL_VERIFICATION_TOKENS : "memiliki token verifikasi"
     TIPE_VILLA ||--o{ RESERVASI : "dipesan (id_tipe)"
     RESERVASI ||--o{ PEMBAYARAN : "memiliki (id_reservasi)"
+    RESERVASI ||--o{ RESERVASI_LOG : "memiliki riwayat mutasi"
+    PENGGUNA ||--o{ RESERVASI_LOG : "mencatat mutasi (oleh_pengguna)"
     PENGGUNA ||--o{ PEMBAYARAN : "mencatat tunai (dicatat_oleh)"
     PENGGUNA ||--o{ PEMBAYARAN : "membatalkan (dibatalkan_oleh)"
 
@@ -64,7 +66,12 @@ erDiagram
         date tanggal_checkout
         int jumlah_tamu
         text catatan
-        enum status "menunggu, dikonfirmasi, ditolak, dibatalkan"
+        enum status "menunggu, dikonfirmasi, ditolak, dibatalkan, kedaluwarsa"
+        datetime batas_bayar_pada "Nullable"
+        enum rencana_bayar "online, tunai"
+        datetime kedaluwarsa_pada "Nullable"
+        tinyint perpanjang_kali "Default 0"
+        tinyint aktivasi_kali "Default 0"
         decimal harga_weekday_saat_pesan
         decimal harga_weekend_saat_pesan
         decimal harga_extrabed_saat_pesan
@@ -83,15 +90,44 @@ erDiagram
         datetime dibatalkan_pada
     }
 
+    RESERVASI_LOG {
+        int id_log PK
+        int id_reservasi FK
+        enum dari_status
+        enum ke_status
+        int oleh_pengguna FK "Nullable"
+        varchar alasan
+        datetime dibuat_pada
+    }
+
+    PERMINTAAN_AKTIVASI {
+        int id_permintaan PK
+        int id_reservasi FK
+        int id_pelanggan FK
+        enum alasan_kode "lupa, kendala_bayar, menunggu_dana, lainnya"
+        varchar alasan_teks "Nullable"
+        enum status "diajukan, disetujui, ditolak, kedaluwarsa, dibatalkan"
+        int diputuskan_oleh FK "Nullable"
+        varchar catatan_keputusan "Nullable"
+        datetime dibuat_pada
+        datetime diputuskan_pada "Nullable"
+        int diajukan_key UK
+    }
+
     PEMBAYARAN {
         int id_pembayaran PK
         int id_reservasi FK
         varchar order_id UK
+        varchar kode_transaksi UK
         enum sumber "midtrans, manual"
         int jumlah
         enum status "menunggu, lunas, gagal, kedaluwarsa, ganda, dibatalkan"
-        enum metode_kelompok "transfer_bank, e_wallet, tunai, lainnya"
+        enum metode_kelompok "transfer_bank, e_wallet, minimarket, tunai, lainnya"
         varchar metode_detail
+        varchar bank_atau_toko
+        varchar kode_pembayaran
+        datetime kedaluwarsa_pada
+        datetime kode_dibuat_pada
         varchar transaction_id
         varchar snap_token
         varchar catatan
@@ -161,7 +197,12 @@ Menyimpan transaksi permohonan reservasi villa baik secara online oleh pelanggan
 | `tanggal_checkout` | `DATE` | No | Tanggal keluar (check-out) |
 | `jumlah_tamu` | `INT` | No | Jumlah orang yang menginap |
 | `catatan` | `TEXT` | Yes | Catatan atau permintaan khusus dari tamu |
-| `status` | `ENUM` | No | `'menunggu'`, `'dikonfirmasi'`, `'ditolak'`, `'dibatalkan'` |
+| `status` | `ENUM` | No | `'menunggu'`, `'dikonfirmasi'`, `'ditolak'`, `'dibatalkan'`, `'kedaluwarsa'` |
+| `batas_bayar_pada` | `DATETIME` | Yes | Batas waktu pembayaran resmi (WIB) |
+| `rencana_bayar` | `ENUM` | No | Pilihan kanal pelunasan tamu: `'online'`, `'tunai'` (default: `'online'`) |
+| `kedaluwarsa_pada` | `DATETIME` | Yes | Waktu aktual reservasi ditutup otomatis karena lewat batas bayar (WIB) |
+| `perpanjang_kali` | `TINYINT` | No | Frekuensi perpanjangan batas bayar oleh pengelola (default: 0, maks: 2) |
+| `aktivasi_kali` | `TINYINT` | No | Frekuensi aktivasi ulang reservasi kedaluwarsa (default: 0) |
 | `harga_weekday_saat_pesan` | `DECIMAL(12,2)` | No | Snapshot tarif weekday saat transaksi dibuat |
 | `harga_weekend_saat_pesan` | `DECIMAL(12,2)` | No | Snapshot tarif weekend saat transaksi dibuat |
 | `harga_extrabed_saat_pesan` | `DECIMAL(12,2)` | No | Snapshot tarif extra bed saat transaksi dibuat |
@@ -194,11 +235,16 @@ Menyimpan riwayat percobaan transaksi pembayaran online (Midtrans Snap) dan penc
 | `id_pembayaran` | `INT` | No | Primary Key, Auto Increment |
 | `id_reservasi` | `INT` | No | FK ke `reservasi.id_reservasi` (ON DELETE RESTRICT ON UPDATE RESTRICT) |
 | `order_id` | `VARCHAR(50)` | No | Pengidentifikasi unik transaksi (`MSY-...` atau `TUNAI-...`), UNIQUE |
+| `kode_transaksi` | `VARCHAR(20)` | Yes | Kode transaksi angka unik 14 digit berformat Luhn (YYMMDD + 7 digit acak + Luhn), UNIQUE |
 | `sumber` | `ENUM` | No | `'midtrans'`, `'manual'` (default: `'midtrans'`) |
 | `jumlah` | `INT` | No | Nominal pembayaran penuh (Rupiah integer, dihitung dari database server) |
 | `status` | `ENUM` | No | `'menunggu'`, `'lunas'`, `'gagal'`, `'kedaluwarsa'`, `'ganda'`, `'dibatalkan'` |
-| `metode_kelompok` | `ENUM` | Yes | Kelompok metode: `'transfer_bank'`, `'e_wallet'`, `'tunai'`, `'lainnya'` |
+| `metode_kelompok` | `ENUM` | Yes | Kelompok metode: `'transfer_bank'`, `'e_wallet'`, `'minimarket'`, `'tunai'`, `'lainnya'` |
 | `metode_detail` | `VARCHAR(30)` | Yes | Rincian `payment_type` Midtrans (misal: `bca_va`, `gopay`, `qris`) atau `'cash'` |
+| `bank_atau_toko` | `VARCHAR(30)` | Yes | Nama bank penerbit VA (bca, bni, bri, mandiri, permata, cimb) atau nama minimarket (indomaret, alfamart) |
+| `kode_pembayaran` | `VARCHAR(64)` | Yes | Nomor Virtual Account atau kode pembayaran minimarket yang diterbitkan Midtrans |
+| `kedaluwarsa_pada` | `DATETIME` | Yes | Waktu batas kedaluwarsa pembayaran resmi dari Midtrans (`expiry_time`) dalam zona waktu WIB |
+| `kode_dibuat_pada` | `DATETIME` | Yes | Waktu pencatatan/penerbitan nomor kode pembayaran (WIB) |
 | `transaction_id` | `VARCHAR(64)` | Yes | ID transaksi unik dari sistem Midtrans |
 | `snap_token` | `VARCHAR(100)` | Yes | Token sesi pembayaran Midtrans Snap |
 | `catatan` | `VARCHAR(200)` | Yes | Catatan tambahan transaksi |
@@ -224,6 +270,40 @@ Menyimpan hash token verifikasi email pelanggan. Token asli hanya dikirim melalu
 | `created_at` | `DATETIME` | No | Waktu token dibuat |
 
 Kolom `pengguna.email_verified_at` menyimpan waktu verifikasi. Nilai `NULL` berarti email pelanggan belum terverifikasi.
+
+---
+
+### Tabel 7: `reservasi_log`
+Mencatat seluruh rekam jejak audit mutasi status reservasi (pengajuan, konfirmasi, penolakan, pembatalan offline, kedaluwarsa otomatis, maupun reaktivasi pasca-pembayaran terlambat).
+
+| Nama Kolom | Tipe Data | Nullable | Keterangan |
+|---|---|---|---|
+| `id_log` | `INT` | No | Primary Key, Auto Increment |
+| `id_reservasi` | `INT` | No | FK ke `reservasi.id_reservasi` (ON DELETE CASCADE ON UPDATE CASCADE) |
+| `dari_status` | `ENUM` | Yes | Status sebelumnya (`'menunggu'`, `'dikonfirmasi'`, `'ditolak'`, `'dibatalkan'`, `'kedaluwarsa'`, atau `NULL` untuk inisialisasi) |
+| `ke_status` | `ENUM` | No | Status tujuan setelah perubahan |
+| `oleh_pengguna` | `INT` | Yes | FK ke `pengguna.id_pengguna` (staf / tamu yang mengubah status, atau `NULL` jika diproses oleh sistem otomatis) |
+| `alasan` | `VARCHAR(200)` | Yes | Keterangan atau alasan perubahan status |
+| `dibuat_pada` | `DATETIME` | No | Waktu pencatatan log transaksi (WIB) |
+
+---
+
+### Tabel 8: `permintaan_aktivasi`
+Menyimpan pengajuan aktivasi ulang oleh pelanggan untuk reservasi berstatus `'kedaluwarsa'` akibat melewati batas pembayaran, beserta keputusan otomatis maupun manual oleh pengelola.
+
+| Nama Kolom | Tipe Data | Nullable | Keterangan |
+|---|---|---|---|
+| `id_permintaan` | `INT` | No | Primary Key, Auto Increment |
+| `id_reservasi` | `INT` | No | FK ke `reservasi.id_reservasi` (`ON DELETE RESTRICT ON UPDATE RESTRICT`) |
+| `id_pelanggan` | `INT` | No | FK ke `pengguna.id_pengguna` |
+| `alasan_kode` | `ENUM` | No | `'lupa'`, `'kendala_bayar'`, `'menunggu_dana'`, `'lainnya'` |
+| `alasan_teks` | `VARCHAR(300)` | Yes | Penjelasan khusus jika `alasan_kode = 'lainnya'` (10–300 karakter) |
+| `status` | `ENUM` | No | `'diajukan'`, `'disetujui'`, `'ditolak'`, `'kedaluwarsa'`, `'dibatalkan'` (default: `'diajukan'`) |
+| `diputuskan_oleh` | `INT` | Yes | FK ke `pengguna.id_pengguna` (ID Pengelola, atau `NULL` untuk keputusan sistem otomatis/kedaluwarsa) |
+| `catatan_keputusan` | `VARCHAR(200)` | Yes | Catatan sistem atau pengelola saat menyetujui/menolak |
+| `dibuat_pada` | `DATETIME` | No | Waktu pengajuan dibuat (WIB) |
+| `diputuskan_pada` | `DATETIME` | Yes | Waktu keputusan diambil (WIB) |
+| `diajukan_key` | `INT` | Yes | Stored Generated (`IF(status='diajukan', id_reservasi, NULL)`), `UNIQUE INDEX` menjamin maks 1 permintaan `'diajukan'` per reservasi |
 
 ---
 

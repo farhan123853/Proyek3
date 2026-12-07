@@ -18,12 +18,16 @@ if (!is_logged_in() || current_user()['peran'] !== 'pelanggan') {
 
 // 3. Verifikasi CSRF token
 $csrfToken = $_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? null;
+$jsonData = null;
 if (!$csrfToken) {
     $rawInput = file_get_contents('php://input');
     $jsonData = json_decode($rawInput, true);
     $csrfToken = $jsonData['csrf_token'] ?? null;
     if ($jsonData && isset($jsonData['id_reservasi'])) {
         $_POST['id_reservasi'] = $jsonData['id_reservasi'];
+    }
+    if ($jsonData && isset($jsonData['ganti_metode'])) {
+        $_POST['ganti_metode'] = $jsonData['ganti_metode'];
     }
 }
 
@@ -66,28 +70,82 @@ if ($stmt->fetch()) {
 
 $nominal = (int)round((float)$reservasi['estimasi_total']);
 $batasJam = (int)($config['PEMBAYARAN_BATAS_JAM'] ?? 24);
+$gantiMetode = !empty($_POST['ganti_metode']);
 
-// 7. Cek apakah ada transaksi Midtrans 'menunggu' yang masih aktif dalam rentang batas jam
-// Keputusan: jika ada snap_token aktif yang masih dalam rentang waktu berlaku, pakai ulang token
-// untuk efisiensi dan menghindari pembuatan order ganda di Midtrans
+// Selaraskan sisa waktu pembayaran dengan batas_bayar_pada
+$batasBayarPada = $reservasi['batas_bayar_pada'] ?? null;
+if (!empty($batasBayarPada)) {
+    $tsBatas = strtotime($batasBayarPada);
+    $sisaDetik = $tsBatas - time();
+} else {
+    $sisaDetik = $batasJam * 3600;
+}
+
+$sisaMenit = (int)floor($sisaDetik / 60);
+$maxMenit = $batasJam * 60;
+$durasiMenit = min($maxMenit, $sisaMenit);
+
+// Midtrans menetapkan durasi minimal dalam satuan menit (minimal 5 menit)
+// Tolak pembuatan transaksi jika sisa waktu kurang dari 5 menit atau sudah lewat batas
+if ($durasiMenit < 5 || $sisaDetik <= 0) {
+    json_response(['ok' => false, 'pesan' => t('payment.deadline_passed_error')], 400);
+}
+
+// 7. Cek apakah ada transaksi Midtrans 'menunggu' yang masih aktif dalam rentang batas menit
 $stmt = $db->prepare("
-    SELECT id_pembayaran, order_id, snap_token, dibuat_pada
+    SELECT id_pembayaran, order_id, kode_transaksi, snap_token, dibuat_pada
     FROM pembayaran
     WHERE id_reservasi = ? AND status = 'menunggu' AND sumber = 'midtrans' AND snap_token IS NOT NULL
-      AND dibuat_pada >= (NOW() - INTERVAL ? HOUR)
+      AND dibuat_pada >= (NOW() - INTERVAL ? MINUTE)
     ORDER BY id_pembayaran DESC
     LIMIT 1
 ");
-$stmt->execute([$idReservasi, $batasJam]);
+$stmt->execute([$idReservasi, $durasiMenit]);
 $existing = $stmt->fetch();
 
 if ($existing && !empty($existing['snap_token'])) {
-    json_response([
-        'ok' => true,
-        'token' => $existing['snap_token'],
-        'order_id' => $existing['order_id'],
-        'reused' => true
-    ]);
+    // Jangan gunakan ulang token lama jika dibuat sebelum pembaruan 3 kelompok metode (2026-11-29)
+    $isOldMethodToken = strtotime($existing['dibuat_pada']) < strtotime('2026-11-29 00:00:00');
+    if ($isOldMethodToken) {
+        $gantiMetode = true;
+    }
+
+    if (!$gantiMetode) {
+        $kodeTx = $existing['kode_transaksi'];
+        if (empty($kodeTx)) {
+            $kodeTx = buat_kode_transaksi($existing['dibuat_pada']);
+            $db->prepare("UPDATE pembayaran SET kode_transaksi = ? WHERE id_pembayaran = ?")->execute([$kodeTx, $existing['id_pembayaran']]);
+        }
+        json_response([
+            'ok' => true,
+            'token' => $existing['snap_token'],
+            'order_id' => $existing['order_id'],
+            'kode_transaksi' => $kodeTx,
+            'reused' => true
+        ]);
+    } else {
+        // Pengguna meminta ganti metode/bank atau migrasi metode baru:
+        // Batalkan/expire transaksi lama di server Midtrans jika memungkinkan
+        try {
+            \Midtrans\Config::$serverKey = $config['MIDTRANS_SERVER_KEY'] ?? '';
+            \Midtrans\Config::$isProduction = (bool)($config['MIDTRANS_IS_PRODUCTION'] ?? false);
+            \Midtrans\Transaction::cancel($existing['order_id']);
+        } catch (\Exception $e) {
+            try {
+                \Midtrans\Transaction::expire($existing['order_id']);
+            } catch (\Exception $ex) {
+                // Abaikan jika order belum terdaftar di Core API Midtrans
+            }
+        }
+        // Tandai transaksi lama sebagai 'kedaluwarsa' di database lokal
+        $stmtExpire = $db->prepare("
+            UPDATE pembayaran 
+            SET status = 'kedaluwarsa',
+                catatan = CONCAT(COALESCE(catatan, ''), CASE WHEN catatan IS NULL OR catatan = '' THEN '' ELSE ' | ' END, '[Diganti metode baru]')
+            WHERE id_pembayaran = ?
+        ");
+        $stmtExpire->execute([$existing['id_pembayaran']]);
+    }
 }
 
 // 8. Buat order_id baru: 'MSY-{id_reservasi}-{timestamp}' (panjang <= 50 karakter)
@@ -130,13 +188,14 @@ $params = [
     ],
     'customer_details' => $customerDetails,
     'expiry' => [
-        'unit' => 'hour',
-        'duration' => $batasJam,
+        'unit' => 'minute',
+        'duration' => $durasiMenit,
     ],
-    // Dibatasi hanya VA bank dan e-wallet (tanpa kartu kredit)
+    // Dibatasi 3 kelompok pembayaran: Virtual Account bank, QRIS (other_qris), dan Minimarket
     'enabled_payments' => [
         'bca_va', 'echannel', 'bni_va', 'bri_va', 'permata_va', 'cimb_va', 'other_va',
-        'gopay', 'shopeepay', 'qris'
+        'other_qris',
+        'indomaret', 'alfamart'
     ],
 ];
 
@@ -177,16 +236,20 @@ try {
     json_response(['ok' => false, 'pesan' => t('payment.snap_error')], 502);
 }
 
-// 10. Simpan baris pembayaran baru ke database
-$stmt = $db->prepare("
-    INSERT INTO pembayaran (id_reservasi, order_id, sumber, jumlah, status, snap_token)
-    VALUES (?, ?, 'midtrans', ?, 'menunggu', ?)
-");
-$stmt->execute([$idReservasi, $orderId, $nominal, $snapToken]);
+// 10. Simpan baris pembayaran baru ke database dengan kode transaksi angka unik (14 digit Luhn)
+$resInsert = simpan_pembayaran_dengan_kode_transaksi($db, [
+    'id_reservasi' => $idReservasi,
+    'order_id'     => $orderId,
+    'sumber'       => 'midtrans',
+    'jumlah'       => $nominal,
+    'status'       => 'menunggu',
+    'snap_token'   => $snapToken,
+]);
 
 json_response([
     'ok' => true,
     'token' => $snapToken,
-    'order_id' => $orderId
+    'order_id' => $orderId,
+    'kode_transaksi' => $resInsert['kode_transaksi']
 ]);
 

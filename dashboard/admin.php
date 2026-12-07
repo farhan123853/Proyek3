@@ -17,6 +17,7 @@ require_once __DIR__ . '/../includes/laporan.php';
 require_role('admin', 'login.php');
 
 $pdo = get_db();
+pemicu_oportunistik_kedaluwarsa($pdo);
 $currentAdminId = current_user_id();
 
 $formErrors = [];
@@ -145,9 +146,15 @@ if (in_array($filterSumber, $allowedSumberList, true)) {
 
 if (!empty($searchQuery)) {
     $cleanQ = ltrim($searchQuery, '#rsvRSV- ');
-    $whereTrx[] = "(p.order_id LIKE ? OR p.id_reservasi = ?)";
+    $cleanTrx = str_replace([' ', '-'], '', $searchQuery);
+    $whereTrx[] = "(p.order_id LIKE ? OR p.kode_transaksi LIKE ? OR p.id_reservasi = ? OR p.kode_pembayaran LIKE ? OR p.bank_atau_toko LIKE ? OR pel.nama LIKE ? OR r.nama_tamu LIKE ?)";
     $paramsTrx[] = '%' . $searchQuery . '%';
+    $paramsTrx[] = '%' . $cleanTrx . '%';
     $paramsTrx[] = is_numeric($cleanQ) ? (int)$cleanQ : 0;
+    $paramsTrx[] = '%' . $searchQuery . '%';
+    $paramsTrx[] = '%' . $searchQuery . '%';
+    $paramsTrx[] = '%' . $searchQuery . '%';
+    $paramsTrx[] = '%' . $searchQuery . '%';
 }
 
 $whereTrxSql = !empty($whereTrx) ? 'WHERE ' . implode(' AND ', $whereTrx) : '';
@@ -266,6 +273,8 @@ require_once __DIR__ . '/../includes/layout/head.php';
     <!-- TAB 1: DAFTAR TRANSAKSI PEMBAYARAN        -->
     <!-- ========================================== -->
 
+    <?= render_laporan_aktivasi_hanya_baca($pdo) ?>
+
     <!-- Bar Filter & Pencarian Transaksi -->
     <div class="bg-white border border-stone-200 rounded-xl p-4 mb-6 shadow-sm">
       <form method="GET" action="dashboard/admin.php" class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
@@ -314,6 +323,8 @@ require_once __DIR__ . '/../includes/layout/head.php';
           <tr>
             <th class="p-3"><?= t('admin.col_order_id') ?></th>
             <th class="p-3"><?= t('admin.col_reservation') ?></th>
+            <th class="p-3"><?= t('payment.bank_or_store') ?></th>
+            <th class="p-3"><?= t('payment.va_code_label') ?></th>
             <th class="p-3"><?= t('admin.col_amount') ?></th>
             <th class="p-3"><?= t('admin.col_source') ?></th>
             <th class="p-3"><?= t('admin.col_method') ?></th>
@@ -326,7 +337,7 @@ require_once __DIR__ . '/../includes/layout/head.php';
         <tbody class="divide-y divide-stone-100 text-stone-700">
           <?php if (empty($transaksiList)): ?>
             <tr>
-              <td colspan="9" class="p-8 text-center text-stone-500">
+              <td colspan="11" class="p-8 text-center text-stone-500">
                 <?= t('admin.empty_transactions') ?>
               </td>
             </tr>
@@ -339,9 +350,14 @@ require_once __DIR__ . '/../includes/layout/head.php';
                 $waktu = $p['dibayar_pada'] ?: $p['dibuat_pada'];
               ?>
               <tr class="<?= $isGanda ? 'bg-purple-50/60' : 'hover:bg-stone-50/50' ?>">
-                <!-- Order ID -->
-                <td class="p-3 font-mono font-bold text-stone-800">
-                  <span><?= e($p['order_id']) ?></span>
+                <!-- Order ID & Kode Transaksi -->
+                <td class="p-3 font-mono">
+                  <span class="font-bold text-stone-800 block"><?= e($p['order_id']) ?></span>
+                  <?php if (!empty($p['kode_transaksi'])): ?>
+                    <span class="text-[11px] text-stone-500 font-mono block select-all" title="<?= t('payment.tx_code_label') ?>">
+                      <?= e(format_kode_transaksi($p['kode_transaksi'])) ?>
+                    </span>
+                  <?php endif; ?>
                   <?php if ($isGanda): ?>
                     <div class="mt-0.5">
                       <span class="inline-block bg-purple-100 text-purple-800 border border-purple-300 text-[10px] font-bold px-1.5 py-0.2 rounded">
@@ -356,6 +372,25 @@ require_once __DIR__ . '/../includes/layout/head.php';
                   <span class="font-mono font-bold text-amber-900 block">#RSV-<?= $p['id_reservasi'] ?></span>
                   <span class="text-stone-800 font-medium block"><?= e($p['nama_pelanggan']) ?></span>
                   <span class="text-[11px] text-stone-400"><?= e($p['nama_villa']) ?></span>
+                </td>
+
+                <!-- Bank / Toko -->
+                <td class="p-3 text-stone-800 font-medium whitespace-nowrap">
+                  <?= e(format_bank_atau_toko($p['bank_atau_toko'] ?? null)) ?>
+                </td>
+
+                <!-- Kode VA (Unmasked untuk Admin) -->
+                <td class="p-3 font-mono whitespace-nowrap">
+                  <?php if (!empty($p['kode_pembayaran'])): ?>
+                    <span class="font-bold text-stone-900 select-all block"><?= e(format_nomor_va($p['kode_pembayaran'], $p['bank_atau_toko'])) ?></span>
+                    <?php if (strpos((string)$p['catatan'], 'duplikat kode VA') !== false): ?>
+                      <span class="inline-block mt-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                        <?= t('payment.badge_review_dup_va') ?>
+                      </span>
+                    <?php endif; ?>
+                  <?php else: ?>
+                    <span class="text-stone-400">-</span>
+                  <?php endif; ?>
                 </td>
 
                 <!-- Nominal -->
@@ -407,6 +442,12 @@ require_once __DIR__ . '/../includes/layout/head.php';
                 <!-- Aksi -->
                 <td class="p-3 text-right whitespace-nowrap">
                   <div class="inline-flex items-center gap-1.5 justify-end">
+                    <!-- Tombol Lihat Struk -->
+                    <a href="struk-pembayaran.php?id=<?= (int)$p['id_reservasi'] ?>" target="_blank" rel="noopener" class="btn btn-sm btn-ghost border border-stone-300 text-[11px] py-1 px-2.5 rounded inline-flex items-center gap-1" title="<?= t('payment.btn_view_receipt') ?>">
+                      <svg class="w-3.5 h-3.5 text-stone-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                      <span><?= t('payment.btn_view_receipt') ?></span>
+                    </a>
+
                     <?php if ($isMidtrans): ?>
                       <button type="button" class="btn btn-sm btn-ghost border border-stone-300 text-[11px] py-1 px-2.5 rounded btn-sync-midtrans"
                               data-order-id="<?= e($p['order_id']) ?>">
@@ -450,6 +491,9 @@ require_once __DIR__ . '/../includes/layout/head.php';
             <div class="flex items-start justify-between gap-2 mb-2 pb-2 border-b border-stone-100">
               <div>
                 <span class="font-mono font-bold text-stone-900 block"><?= e($p['order_id']) ?></span>
+                <?php if (!empty($p['kode_transaksi'])): ?>
+                  <span class="text-stone-500 text-[11px] font-mono block"><?= t('payment.tx_code_label') ?>: <?= e(format_kode_transaksi($p['kode_transaksi'])) ?></span>
+                <?php endif; ?>
                 <span class="text-stone-500 text-[11px]">#RSV-<?= $p['id_reservasi'] ?> · <?= e($p['nama_pelanggan']) ?></span>
               </div>
               <div class="text-right">
@@ -470,6 +514,18 @@ require_once __DIR__ . '/../includes/layout/head.php';
               </div>
             </div>
 
+            <?php if (!empty($p['kode_pembayaran'])): ?>
+              <div class="mb-2 p-2 bg-stone-50 border border-stone-200 rounded font-mono text-xs flex items-center justify-between">
+                <div>
+                  <span class="text-stone-500 font-sans block text-[10px]"><?= e(format_bank_atau_toko($p['bank_atau_toko'] ?? null)) ?>:</span>
+                  <span class="font-bold text-stone-900"><?= e(format_nomor_va($p['kode_pembayaran'], $p['bank_atau_toko'])) ?></span>
+                </div>
+                <?php if (strpos((string)$p['catatan'], 'duplikat kode VA') !== false): ?>
+                  <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300"><?= t('payment.badge_review_dup_va') ?></span>
+                <?php endif; ?>
+              </div>
+            <?php endif; ?>
+
             <?php if ($isGanda): ?>
               <div class="mb-2 p-2 bg-purple-50 text-purple-900 border border-purple-200 rounded text-[11px]">
                 <strong><?= t('admin.badge_review') ?>:</strong> Terjadi pembayaran ganda pada reservasi ini. Silakan periksa catatan manual atau rincian transaksi Midtrans.
@@ -483,7 +539,12 @@ require_once __DIR__ . '/../includes/layout/head.php';
             <?php endif; ?>
 
             <!-- Aksi Mobile -->
-            <div class="flex items-center justify-end gap-2 pt-2 border-t border-stone-100">
+            <div class="flex items-center justify-end gap-2 pt-2 border-t border-stone-100 flex-wrap">
+              <a href="struk-pembayaran.php?id=<?= (int)$p['id_reservasi'] ?>" target="_blank" rel="noopener" class="btn btn-sm btn-ghost border border-stone-300 text-xs py-2 px-3 rounded inline-flex items-center gap-1.5 min-h-[44px]">
+                <svg class="w-4 h-4 text-stone-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                <span><?= t('payment.btn_view_receipt') ?></span>
+              </a>
+
               <?php if ($isMidtrans): ?>
                 <button type="button" class="btn btn-sm btn-ghost border border-stone-300 text-xs py-1 px-3 rounded btn-sync-midtrans"
                         data-order-id="<?= e($p['order_id']) ?>">

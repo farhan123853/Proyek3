@@ -43,13 +43,20 @@ mysql -u root -p villa_joglo_masayu < database/schema.sql
 mysql -u root -p villa_joglo_masayu < database/seed.sql
 ```
 
-Jika database sudah dipakai sebelum fitur-fitur terbaru ditambahkan, **jangan impor ulang `schema.sql` atau `seed.sql`**. Cadangkan database terlebih dahulu, lalu pilih database `villa_joglo_masayu` di phpMyAdmin dan jalankan hanya migrasi yang belum diterapkan:
+Jika database sudah dipakai sebelum fitur-fitur terbaru ditambahkan, **jangan impor ulang `schema.sql` atau `seed.sql`**. Cadangkan database terlebih dahulu, lalu pilih database `villa_joglo_masayu` di phpMyAdmin (atau via CLI) dan jalankan hanya migrasi yang belum diterapkan dengan urutan berikut:
 
-1. `database/migrations/003_pembayaran.sql` — membuat tabel `pembayaran`.
-2. `database/migrations/004_reservasi_offline.sql` — menambahkan kolom reservasi offline dan tabel `blokir_tanggal`. Sebelum menjalankan, periksa `SHOW COLUMNS FROM reservasi;`. Jika kolom `nama_tamu`, `kontak_tamu`, `sumber`, atau `dibuat_oleh` sudah ada, jangan jalankan migrasi ini apa adanya; skema mungkin sudah termigrasi sebagian.
-3. `database/migrations/add_email_verification.sql` — menambahkan status verifikasi email dan tabel token. Jalankan hanya jika kolom `pengguna.email_verified_at` dan tabel `email_verification_tokens` belum ada.
+1. `database/migrations/001_dwibahasa.sql` — menambahkan kolom bahasa preferensi pengguna.
+2. `database/migrations/003_pembayaran.sql` — membuat tabel `pembayaran`.
+3. `database/migrations/004_reservasi_offline.sql` (atau jalankan `php database/migrations/run_004.php`) — menambahkan kolom reservasi offline pada tabel `reservasi` dan membuat tabel `blokir_tanggal`.
+4. `database/migrations/add_email_verification.sql` — menambahkan status verifikasi email (`pengguna.email_verified_at`), menandai akun lama sebagai terverifikasi, dan membuat tabel `email_verification_tokens`.
+5. `database/migrations/add_google_signin.sql` — menambahkan kolom `pengguna.google_id` dan indeks unik `uq_pengguna_google_id`.
+6. `database/migrations/005_virtual_account.sql` (atau `php database/migrations/run_005.php`) — menambahkan kolom penampung nomor VA, bank, dan waktu kedaluwarsa.
+7. `database/migrations/006_reservasi_kedaluwarsa.sql` (atau `php database/migrations/run_006.php`) — menambahkan kolom batas bayar, rencana bayar, enum status `'kedaluwarsa'`, dan tabel audit trail `reservasi_log`.
+8. `database/migrations/007_perpanjang_kedaluwarsa.sql` (atau `php database/migrations/run_007.php`) — menambahkan kolom `perpanjang_kali` pada tabel `reservasi`.
+9. `database/migrations/008_kode_transaksi_dan_minimarket.sql` (atau `php database/migrations/run_008.php`) — menambahkan kolom `kode_transaksi` VARCHAR(20) dengan UNIQUE INDEX (beserta backfill 14-digit Luhn), serta perluasan ENUM `metode_kelompok` mencakup `'minimarket'`.
 
-Urutan migrasi di atas berlaku untuk database lama yang belum menerapkan migrasi tersebut. Jangan jalankan ulang migrasi yang sudah berhasil diterapkan.
+> **Aturan Migrasi Database:**
+> Setiap perubahan struktur basis data berikutnya **wajib** dibuatkan berkas migrasi di direktori `database/migrations/` dengan format penamaan berurutan (misal: `005_nama_migrasi.sql`) dan dirancang **idempoten** (aman bila dijalankan ulang tanpa merusak data atau memicu error syntax). Jangan pernah mengubah skema langsung di database produksi tanpa file migrasi.
 
 ### Langkah 4: Pasang Ketergantungan Pustaka (Composer)
 Jalankan Composer untuk memasang dependensi resmi Midtrans PHP SDK:
@@ -138,3 +145,74 @@ Akses URL: `http://localhost/website/index.php`
 | Popup Snap Midtrans tidak muncul | Kunci Client Key belum diisi atau format token tidak valid | Pastikan `MIDTRANS_CLIENT_KEY` dan `MIDTRANS_SERVER_KEY` sudah terisi di `config/config.php` serta koneksi internet aktif. |
 | Navigasi halaman dashboard rusak | `APP_URL` di `config.php` belum sesuai | Sesuaikan nilai `'APP_URL'` pada `config/config.php` dengan URL yang sedang diakses di browser. |
 | Tidak bisa konfirmasi reservasi | Kapasitas unit telah terpesan pada tanggal tumpang tindih | Hal ini merupakan fitur proteksi overbooking (T-08 & T-16). Periksa tanggal lain atau tolak pemesanan yang bentrok. |
+
+---
+
+## 6. Penjadwalan Otomatis Kedaluwarsa Reservasi
+
+Sistem memiliki skrip CLI `bin/expire-reservasi.php` yang memeriksa dan menutup reservasi yang telah melewati batas waktu pembayaran. Skrip ini **harus** dijadwalkan agar berjalan otomatis setiap 5-10 menit.
+
+> **Catatan:** Tanpa penjadwalan ini, pemeriksaan kedaluwarsa tetap berjalan secara oportunistik (setiap kali halaman dashboard/reservasi dimuat), tetapi tidak sereal-time penjadwalan khusus.
+
+### Windows (Task Scheduler)
+
+1. Buka **Task Scheduler** (`taskschd.msc`).
+2. Klik **Create Basic Task** → beri nama: `Villa Joglo - Expire Reservasi`.
+3. Trigger: **Daily**, ulangi setiap **5 menit** selama **1 hari**.
+4. Action: **Start a Program**
+   - Program/script: `C:\xampp\php\php.exe` (sesuaikan path PHP Anda)
+   - Add arguments: `bin\expire-reservasi.php`
+   - Start in: `C:\xampp\htdocs\website` (sesuaikan path proyek Anda)
+5. Pastikan opsi **Run whether user is logged on or not** dicentang.
+
+### Linux / macOS (Cron)
+
+Tambahkan baris ini ke crontab (`crontab -e`):
+
+```cron
+*/5 * * * * cd /var/www/website && /usr/bin/php bin/expire-reservasi.php >> /var/log/villa-expire.log 2>&1
+```
+
+### Verifikasi
+
+Jalankan manual untuk memastikan skrip berfungsi:
+
+```bash
+cd "c:\Users\Lenovo\Documents\PROYEK 3\website"
+php bin/expire-reservasi.php
+```
+
+Output yang diharapkan:
+```
+[2026-11-27 14:00:00 WIB] Memulai pengecekan reservasi kedaluwarsa...
+Hasil pengecekan:
+ - Reservasi diperiksa : 0
+ - Ditutup kedaluwarsa : 0
+ - Dilewati / aktif    : 0
+[2026-11-27 14:00:00 WIB] Selesai.
+```
+
+> **Keputusan Desain:** Reservasi offline/walk-in yang dikonfirmasi oleh Pengelola **tidak** memiliki batas bayar otomatis (`batas_bayar_pada = NULL`), sehingga tidak akan kedaluwarsa secara otomatis. Pengelola bertanggung jawab mengelola pembayaran reservasi offline secara manual.
+
+---
+
+## Menjalankan Pengujian Otomatis Sandbox (CLI & Playwright)
+
+Untuk memvalidasi integrasi kanal pembayaran Midtrans secara menyeluruh tanpa intervensi manual (termasuk simulasi pembayaran VA, QRIS, Minimarket, dan PIN ShopeePay):
+
+1. **Pastikan Dependensi Pengujian Terpasang**:
+   - Python 3.10+ dengan Playwright:
+     ```bash
+     pip install playwright
+     python -m playwright install chromium
+     ```
+2. **Jalankan Skrip Matriks Pembayaran**:
+   ```bash
+   php tests/matriks-pembayaran.php
+   ```
+   *Skrip ini hanya dapat dijalankan di CLI (menolak akses web) dan khusus untuk mode Sandbox. Seluruh data transaksi uji berawalan `TEST-` akan otomatis dibersihkan pasca pengujian.*
+3. **Verifikasi Kamus Dwibahasa (i18n)**:
+   ```bash
+   php tests/cek-i18n.php
+   ```
+

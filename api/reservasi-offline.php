@@ -185,24 +185,31 @@ try {
         $userId
     ]);
     $idReservasi = (int)$pdo->lastInsertId();
+    catat_reservasi_log($pdo, $idReservasi, null, 'dikonfirmasi', $userId, 'Reservasi offline dibuat langsung (' . $sumber . ')');
 
-    // Jika catat_tunai=true, buat record pembayaran tunai ATOMIK
+    // Tolak otomatis permintaan aktivasi pada tanggal yang kini penuh (Aturan 5)
+    if (function_exists('tolak_permintaan_aktivasi_bentrok')) {
+        tolak_permintaan_aktivasi_bentrok($pdo, $idTipe, $checkin, $checkout);
+    }
+
+    // Jika catat_tunai=true, buat record pembayaran tunai ATOMIK dengan kode transaksi angka unik
+    $kodeTransaksiOffline = null;
     if ($catatTunai) {
         $orderId    = 'CASH-' . $idReservasi . '-' . date('YmdHis');
-        $stmtBayar = $pdo->prepare("
-            INSERT INTO pembayaran (
-                id_reservasi, order_id, sumber, jumlah, status,
-                metode_kelompok, metode_detail, catatan, dicatat_oleh,
-                dibuat_pada, dibayar_pada
-            ) VALUES (?, ?, 'manual', ?, 'lunas', 'tunai', 'cash',
-                      'Dicatat bersamaan saat reservasi offline', ?, NOW(), NOW())
-        ");
-        $stmtBayar->execute([
-            $idReservasi,
-            $orderId,
-            (int)$rincian['estimasi_total'],
-            $userId
+        $resBayar   = simpan_pembayaran_dengan_kode_transaksi($pdo, [
+            'id_reservasi'    => $idReservasi,
+            'order_id'        => $orderId,
+            'sumber'          => 'manual',
+            'jumlah'          => (int)$rincian['estimasi_total'],
+            'status'          => 'lunas',
+            'metode_kelompok' => 'tunai',
+            'metode_detail'   => 'cash',
+            'catatan'         => 'Dicatat bersamaan saat reservasi offline',
+            'dicatat_oleh'    => $userId,
+            'dibuat_pada'     => date('Y-m-d H:i:s'),
+            'dibayar_pada'    => date('Y-m-d H:i:s'),
         ]);
+        $kodeTransaksiOffline = $resBayar['kode_transaksi'];
     }
 
     $pdo->commit();
@@ -219,6 +226,7 @@ try {
               . "- Check-out: {$tglOut}\n"
               . "- Tamu: {$jumlahTamu} orang\n"
               . "- Estimasi Total: {$nomFmt}\n"
+              . ($kodeTransaksiOffline ? "- Kode Transaksi: " . format_kode_transaksi($kodeTransaksiOffline) . " (Lunas)\n" : "")
               . "Terima kasih dan sampai jumpa! — Villa Joglo Masayu";
     $waLink   = "https://wa.me/{$nomorWa}?text=" . urlencode($waMsg);
 
@@ -226,6 +234,7 @@ try {
         'ok'             => true,
         'id_reservasi'   => $idReservasi,
         'estimasi_total' => (int)$rincian['estimasi_total'],
+        'kode_transaksi' => $kodeTransaksiOffline,
         'wa_link'        => $waLink,
         'pesan'          => t('offline.success', ['kode' => "#RSV-{$idReservasi}"])
     ]);

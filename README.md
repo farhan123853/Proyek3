@@ -1,220 +1,231 @@
 # Rancang Bangun Website Villa Joglo Masayu sebagai Media Promosi dan Informasi Penginapan Bernuansa Arsitektur Joglo
 
-> **Proyek 3 — Program Studi D4 Teknik Informatika**  
-> **Universitas Logistik dan Bisnis Internasional (ULBI)**  
-> **Tahun Akademik 2026/2027**
+Sistem informasi berbasis web untuk promosi, reservasi online, pengelolaan hunian, pembayaran digital Midtrans (mode sandbox), dan pelaporan pendapatan pada Villa Joglo Masayu. Dikembangkan menggunakan PHP native, basis data MySQL/MariaDB (PDO), dan Tailwind CSS tanpa kerangka kerja backend eksternal.
+
+> **Identitas Akademik**
+> - **Mata Kuliah:** Proyek 3 — Program Studi D4 Teknik Informatika
+> - **Institusi:** Universitas Logistik dan Bisnis Internasional (ULBI)
+> - **Tahun Akademik:** 2026/2027
+> - **Penyusun:**
+>   1. **Farhan Malik Ibrahim** — NIM `714240026`
+>   2. **Abdullah Averouse Ibnu Sina** — NIM `714240027`
+> - **Usulan Dosen Pembimbing:** Nisa Hanum Harani, S.Kom., M.T., CDSP.
 
 ---
 
-## Identitas Pengembang & Pembimbing
+## 1. Latar Belakang dan Tujuan
 
-- **Penyusun:**
-  1. **Farhan Malik Ibrahim** — NIM: `714240026` (Spesialisasi: Antarmuka, Responsivitas, Integrasi Tampilan JSON, Tata Letak UI/UX)
-  2. **Abdullah Averouse Ibnu Sina** — NIM: `714240027` (Spesialisasi: Arsitektur Backend PHP Native, Basis Data MySQL, Autentikasi 4 Peran, Logika Ketersediaan & Tarif)
-- **Usulan Dosen Pembimbing:**
-  **Nisa Hanum Harani, S.Kom., M.T., CDSP.**
+Villa Joglo Masayu merupakan penginapan bernuansa rumah tradisional Jawa berbahan kayu jati tua yang berlokasi di Jalan Kaliurang Km 14, Sukoharjo, Kapanewon Ngaglik, Kabupaten Sleman, Daerah Istimewa Yogyakarta. Sebelum pengembangan sistem ini, informasi villa masih tersaji dalam halaman statis dengan data tipe villa yang ditulis langsung di dalam berkas JavaScript, sedangkan pemesanan dilakukan melalui percakapan WhatsApp tanpa pencatatan basis data dan tanpa verifikasi ketersediaan unit sehingga rawan terjadi bentrok jadwal.
 
----
-
-## Ringkasan & Latar Belakang
-
-Villa Joglo Masayu merupakan penginapan bernuansa rumah tradisional Jawa autentik berbahan kayu jati tua yang berlokasi di **Jalan Kaliurang Km 14, Sukoharjo, Kapanewon Ngaglik, Kabupaten Sleman, Daerah Istimewa Yogyakarta**.
-
-Sebelum pengembangan proyek ini:
-1. Promosi dan penyajian informasi villa masih bertumpu pada media sosial yang tersebar dan kurang terstruktur.
-2. Tampilan website awal masih berupa berkas statis (`index.html`, `villa.html`), di mana data tipe villa tertulis langsung (*hardcoded*) di dalam berkas JavaScript.
-3. Pemesanan dilakukan hanya lewat percakapan WhatsApp tanpa pencatatan basis data dan tanpa verifikasi ketersediaan kamar, sehingga rawan terjadi pemesanan ganda (*double-booking*).
-4. Belum tersedia pembagian hak akses pengguna untuk membedakan tamu, pengelola, pemilik, dan administrator.
-5. Belum tersedia integrasi sistem pembayaran digital (transfer bank/Virtual Account dan e-wallet) yang otomatis dan aman.
-
-**Solusi yang dibangun:**
-Mengembangkan sistem informasi berbasis web dengan PHP native, MySQL, dan Tailwind CSS untuk mengelola reservasi kamar secara online, memeriksa ketersediaan tanggal secara otomatis, membagi hak akses ke dalam 4 peran pengguna, menyajikan laporan eksekutif bagi pemilik villa, serta mengintegrasikan payment gateway Midtrans (mode sandbox) dan pencatatan tunai manual.
+Tujuan pembangunan sistem ini adalah menyediakan website dinamis yang:
+1. Menyajikan profil arsitektur Joglo, galeri, serta katalog tipe villa yang bersumber langsung dari basis data.
+2. Menyediakan alur reservasi online beserta kalender ketersediaan kamar otomatis untuk mencegah pemesanan ganda.
+3. Memisahkan hak akses ke dalam empat peran (**Pelanggan**, **Pengelola**, **Pemilik**, dan **Admin**) beserta jejak audit mutasi status.
+4. Mengintegrasikan gerbang pembayaran **Midtrans Snap** (mode **SANDBOX**) dan pencatatan kas tunai oleh Pengelola, serta menyajikan laporan pemasukan bulanan bagi Pemilik.
 
 ---
 
-## Tujuan Proyek
+## 2. Status Fitur & Ringkasan per Peran
 
-1. Membangun website informasi dan promosi villa yang dinamis dengan arsitektur PHP native, MySQL, dan Tailwind CSS tanpa mengubah estetika visual arsitektur Joglo Masayu yang sudah ada.
-2. Menyediakan fitur reservasi online bagi pelanggan dengan pemeriksaan ketersediaan jadwal menginap secara otomatis guna mencegah bentrok jadwal.
-3. Mengembangkan hak akses terpisah untuk **Pelanggan**, **Pengelola**, **Pemilik**, dan **Admin**.
-4. Menyediakan dashboard laporan performa bagi Pemilik yang menyajikan pemasukan bulanan berdasarkan tanggal pembayaran serta estimasi nilai reservasi.
-5. Mengintegrasikan Payment Gateway Midtrans Snap (Virtual Account bank dan e-wallet) serta pencatatan pembayaran tunai oleh Pengelola.
+> **Catatan Pembayaran:** Pembayaran online menggunakan **Midtrans SANDBOX** (simulasi uji, **bukan** transaksi uang nyata). Metode yang benar-benar diaktifkan pada `enabled_payments` di [api/buat-pembayaran.php](api/buat-pembayaran.php) meliputi 3 kelompok: **Virtual Account** (`bca_va`, `echannel`, `bni_va`, `bri_va`, `permata_va`, `cimb_va`, `other_va`), **QRIS** (`other_qris`), dan **Minimarket** (`indomaret`, `alfamart`). Pembayaran tunai dicatat langsung oleh Pengelola.
 
----
+| Fitur | Peran | Status |
+|---|---|---|
+| Profil villa, katalog 3 tipe Joglo, galeri, peta & tautan WhatsApp | Pengunjung | Selesai |
+| Kalender ketersediaan kamar publik (baca-saja, tanpa data pribadi tamu) | Pengunjung | Selesai |
+| Registrasi & login 4 peran + autentikasi Google Sign-In (`google-auth.php`) | Pengunjung / Semua | Selesai |
+| Verifikasi email pelanggan (`verifikasi-email.php` + Google Apps Script) | Pelanggan | Selesai |
+| Pengaturan akun pelanggan (`pengaturan-akun.php`) | Pelanggan | Selesai |
+| Pengajuan reservasi online, kalkulasi tarif weekday/weekend/extrabed | Pelanggan | Selesai |
+| Pembayaran Midtrans Snap (VA, QRIS, Minimarket), kode transaksi Luhn 14 digit & kode bayar | Pelanggan | Selesai |
+| Struk / bukti pembayaran resmi (`struk-pembayaran.php`, `api/struk.php`) & drawer rincian | Pelanggan / Staf | Selesai |
+| Batas waktu pembayaran tersimpan, kedaluwarsa otomatis & log audit (`reservasi_log`) | Sistem / Staf | Selesai |
+| Perpanjangan batas bayar (+12/+24 jam, maks 2x) oleh Pengelola | Pengelola | Selesai |
+| Aktivasi ulang reservasi kedaluwarsa (otomatis vs persetujuan Pengelola + penolakan otomatis) | Pelanggan / Pengelola | Selesai |
+| Konfirmasi/tolak reservasi (`FOR UPDATE`), reservasi offline, blokir tanggal & catat tunai | Pengelola | Selesai |
+| Kalender hunian staf (`kalender-hunian.php`) | Pengelola (kelola) / Pemilik & Admin (baca-saja) | Selesai |
+| Laporan pemasukan bulanan, sumber reservasi, tingkat kedaluwarsa & laporan aktivasi ulang | Pemilik (baca-saja) | Selesai |
+| Manajemen akun staf, tab transaksi pembayaran, pembatalan tunai & audit duplikat VA | Admin | Selesai |
+| Antarmuka dwibahasa ID/EN (`lang/id.php`, `lang/en.php`) | Semua | Selesai |
+| Widget prakiraan cuaca BMKG | - | Dihapus (diganti Payment Gateway atas arahan pembimbing) |
 
-## Daftar Fitur per Peran Pengguna
-
-| Peran | Fitur Utama |
-|---|---|
-| **Pengunjung (Publik)** | • Melihat profil, filosofi arsitektur, dan galeri villa.<br>• Melihat detail 3 tipe villa: Joglo Wulung, Joglo Saren, Joglo Agung.<br>• Melihat **Kalender Ketersediaan Kamar** real-time (mode baca-saja) di halaman villa.<br>• Melihat peta lokasi Google Maps.<br>• Melakukan registrasi akun Pelanggan.<br>• Menghubungi staf melalui tautan langsung WhatsApp. |
-| **Pelanggan (Customer)** | • Mengajukan reservasi online melalui **Kalender Interaktif** dua bulan.<br>• Melihat kalkulasi estimasi tarif menginap real-time (weekday, weekend, extra bed).<br>• Membayar reservasi online via Midtrans Snap (VA bank dan E-wallet).<br>• Memantau riwayat dan status permohonan reservasi miliknya (terproteksi IDOR). |
-| **Pengelola (Staff)** | • Memantau statistik reservasi masuk dan rasio hunian.<br>• Menyaring daftar reservasi berdasarkan status dan sumber (Online, Walk-in, WhatsApp, Telepon).<br>• Memproses (konfirmasi/tolak) reservasi dengan proteksi transaksi basis data (`FOR UPDATE`).<br>• **Mencatat Reservasi Offline** (Walk-in, WhatsApp, Telepon) dengan opsi pembayaran tunai atomik.<br>• **Memblokir Tanggal Villa** untuk pemeliharaan rutin atau penggunaan pribadi pemilik.<br>• Memantau **Kalender Hunian Staf** (`kalender-hunian.php`) mode visual timeline & agenda harian mobile.<br>• Deteksi otomatis dan penanda badge bentrok jadwal. |
-| **Pemilik (Owner)** | • Laporan eksekutif ringkas bersifat **Read-Only** (tanpa fitur manipulasi status).<br>• Akumulasi estimasi nilai reservasi terkonfirmasi dan rincian per tipe villa.<br>• Grafik pemasukan bulanan interaktif dan ringkasan **Sumber Reservasi** (Online vs Offline).<br>• Mengakses **Kalender Hunian** dalam mode *Read-Only* tanpa tombol aksi perubahan. |
-| **Administrator** | • Membuat akun staf baru (Pengelola dan Pemilik).<br>• Mengaktifkan atau menonaktifkan akun pengguna (akun nonaktif tidak dapat login).<br>• Mengubah peran akun pengguna (proteksi akun diri sendiri).<br>• Tab Transaksi Pembayaran dan pembatalan catatan kas tunai.<br>• Mengakses **Kalender Hunian** dalam mode *Read-Only*. |
-
----
-
-## Batasan Ruang Lingkup Proyek
-
-1. **Tanpa Pembayaran Online (Payment Gateway):** Sistem tidak memproses transaksi pembayaran perbankan/kartu kredit online. Transaksi kas dan penagihan dilakukan langsung antara tamu dan staf villa (transfer bank manual / kas di tempat).
-2. **Estimasi Bukan Bukti Uang Masuk:** Angka total nilai reservasi pada dashboard Pemilik murni merupakan estimasi perhitungan tarif berdasarkan durasi menginap dan tarif snapshot saat pemesanan, bukan catatan kas masuk aktual.
-3. **Tanpa Aplikasi Mobile Native:** Aplikasi dibangun berbasis web responsif yang dapat diakses melalui peramban ponsel, tablet, maupun komputer desktop.
-4. **Tanpa Uji Beban Berskala Besar (Stress Test):** Pengujian difokuskan pada pengujian fungsional (*black-box*), integritas alur (*white-box*), dan ketahanan keamanan dasar (*SQL Injection*, *XSS*, *CSRF*, dan *IDOR*).
-
----
-
-## Teknologi yang Digunakan
-
-- **Bahasa Pemrograman:** PHP 8.x Native (tanpa framework Laravel/CodeIgniter).
-- **Basis Data:** MySQL / MariaDB (koneksi PDO dengan *prepared statements*).
-- **Antarmuka (Frontend):** HTML5 Semantik, CSS3 Murni (Variabel CSS kustom), JavaScript Vanilla ES6+.
-- **Payment Gateway:** Midtrans Snap PHP SDK (`midtrans/midtrans-php` mode sandbox).
-- **Peta & Tipografi:** Google Maps Tertanam (*iframe*) dan Google Fonts (*Playfair Display*, *Lato*, *Kaushan Script*).
-- **Version Control:** Git dan GitHub.
-- **Metodologi Pengembangan:** Model Waterfall (Analisis Kebutuhan $\rightarrow$ Perancangan $\rightarrow$ Implementasi $\rightarrow$ Pengujian $\rightarrow$ Dokumentasi).
+### Ringkasan per Peran
+- **Pengunjung:** Melihat profil villa, detail 3 tipe Joglo (`villa.php`), kalender ketersediaan baca-saja, mendaftar (`daftar.php`), atau masuk (`login.php` / Google Sign-In).
+- **Pelanggan:** Mengajukan reservasi (`reservasi.php`), memantau status & membayar via Midtrans Snap (`reservasi-saya.php`), menyalin kode transaksi 14 digit / kode VA / kode minimarket, memeriksa status pembayaran, mencetak struk (`struk-pembayaran.php`), mengajukan aktivasi ulang jika kedaluwarsa, dan mengelola akun (`pengaturan-akun.php`).
+- **Pengelola:** Memproses permohonan reservasi, memperpanjang batas bayar, menyetujui/menolak permintaan aktivasi ulang, mencatat reservasi offline dan kas tunai (`dashboard/pengelola.php`), memblokir tanggal, serta memantau kalender hunian (`kalender-hunian.php`).
+- **Pemilik:** Mengakses dashboard laporan baca-saja (`dashboard/pemilik.php`) berisi grafik pemasukan bulanan, estimasi nilai terkonfirmasi, rasio sumber reservasi, tingkat kedaluwarsa, statistik aktivasi ulang, dan kalender hunian baca-saja.
+- **Admin:** Mengelola akun staf (buat akun, ubah peran, aktif/nonaktif), mengaudit daftar transaksi pembayaran, membatalkan catatan tunai dengan alasan, serta memantau laporan aktivasi ulang (`dashboard/admin.php`).
 
 ---
 
-## Struktur Folder Proyek
+## 3. Teknologi dan Arsitektur
 
+| Komponen | Teknologi | Versi (Terverifikasi) |
+|---|---|---|
+| Bahasa Backend | PHP Native (tanpa framework) | `>= 8.0` (teruji pada PHP `8.4.2`) |
+| Basis Data | MySQL / MariaDB (PDO) | MySQL `8.0.30` (Laragon) |
+| Styling & UI | Tailwind CSS + CSS kustom | `tailwindcss ^3.4.17` |
+| Payment Gateway | Midtrans PHP SDK (Sandbox) | `midtrans/midtrans-php ^2.6` |
+| Autentikasi Eksternal | Google API Client | `google/apiclient ^2.20` |
+| Layanan Email Verifikasi | Google Apps Script HTTP Webhook | Integrasi `integrations/google-apps-script` |
+| Pengujian Otomatis | PHP CLI & Python Playwright | Python Playwright (`tests/simulator_runner.py`) |
+
+**Alur Arsitektur Singkat:**
+```text
+Pengguna (Browser)
+   ├──> Halaman PHP (index.php, reservasi.php, reservasi-saya.php, dashboard/*.php)
+   └──> Endpoint JSON (api/*.php)
+           ├──> Modul Inti (includes/bootstrap.php, db.php, auth.php, helpers.php, kedaluwarsa.php, aktivasi.php)
+           ├──> Basis Data MySQL (PDO Prepared Statements)
+           └──> Layanan Eksternal: Midtrans Snap/Core API (Sandbox), Google OAuth, Google Apps Script Email
 ```
+
+Tampilan antarmuka hasil kompilasi Tailwind CSS terdokumentasi di [docs/screenshots/](docs/screenshots/):
+- [Tampilan Beranda Desktop](docs/screenshots/sesudah_desktop_1600px_scrolled.png)
+- [Tampilan Beranda Mobile (390px)](docs/screenshots/sesudah_mobile_390px.png)
+- [Tampilan Pelanggan Desktop](docs/screenshots/sesudah_desktop_1280px_pelanggan_longname.png)
+- [Tampilan Dashboard Admin Desktop](docs/screenshots/sesudah_desktop_1600px_admin.png)
+
+---
+
+## 4. Struktur Folder
+
+```text
 website/
-├── index.php                  # Beranda utama
-├── villa.php                  # Detail spesifikasi & foto tipe villa
-├── daftar.php                 # Registrasi akun publik khusus peran Pelanggan
-├── login.php                  # Halaman masuk untuk 4 peran pengguna
-├── logout.php                 # Pembersihan sesi dan keluar akun
-├── reservasi.php              # Formulir pengajuan reservasi online
-├── reservasi-saya.php         # Riwayat reservasi pelanggan (proteksi IDOR)
-│
-├── dashboard/
-│   ├── pengelola.php          # Dashboard pemrosesan reservasi & catat tunai
-│   ├── pemilik.php            # Dashboard laporan eksekutif pemilik (Read-Only)
-│   └── admin.php              # Dashboard manajemen akun staf & transaksi oleh admin
-│
-├── api/
-│   ├── villas.php             # Endpoint JSON daftar tipe villa dari database
-│   ├── cek-ketersediaan.php   # Endpoint JSON kalkulasi tarif & cek unit tumpang tindih
-│   ├── buat-pembayaran.php    # Endpoint pembuatan token Midtrans Snap
-│   └── notifikasi-midtrans.php# Webhook notifikasi status pembayaran Midtrans
-│
-├── config/
-│   ├── config.example.php     # Template konfigurasi tanpa kredensial sensitif
-│   └── config.php             # Konfigurasi aktif lokal (diabaikan oleh Git)
-│
-├── includes/
-│   ├── bootstrap.php          # Inisialisasi sesi aman, konfigurasi, & konstanta
-│   ├── db.php                 # Singleton koneksi basis data PDO
-│   ├── auth.php               # Otentikasi, otorisasi peran, & helper login
-│   ├── csrf.php               # Token & verifikasi proteksi CSRF
-│   ├── helpers.php            # Sanitasi e(), format rupiah, tanggal ID, hitung malam
-│   ├── laporan.php           # Layanan data laporan pemasukan bulanan
-│   └── layout/
-│       ├── head.php           # Template pembuka, <base href>, style, & status bar
-│       └── foot.php           # Template penutup, modal lightbox, & skrip JS
-│
-├── assets/
-│   ├── css/
-│   │   ├── style.css          # Stylesheet visual asli tema Joglo Masayu
-│   │   ├── app.css            # Stylesheet komponen baru (form, tabel, dashboard)
-│   │   └── tailwind.css       # Stylesheet hasil kompilasi Tailwind CSS
-│   ├── js/
-│   │   ├── script.js          # Skrip antarmuka utama (slider, nav, bahasa ID/EN)
-│   │   ├── toast.js           # Notifikasi toast vanilla JS
-│   │   └── reservasi.js       # Skrip kalkulasi tarif & cek ketersediaan real-time
-│   └── images/                # Aset visual: logo.png, logo-icon.png, favicon.png
-│
-├── database/
-│   ├── schema.sql             # Perintah DDL pembuatan tabel & indeks relasional
-│   ├── seed.sql               # Data awal: 3 tipe villa, akun pengujian, data contoh
-│   └── migrations/            # Berkas migrasi skema database
-│
-├── docs/                      # Dokumentasi komprehensif sistem
-├── .htaccess                  # Proteksi keamanan akses direktori sensitif
-├── .gitignore                 # Daftar berkas sensitif yang diabaikan Git
-└── README.md                  # Dokumentasi utama proyek
+├── index.php, villa.php, daftar.php, login.php, logout.php
+├── reservasi.php, reservasi-saya.php, kalender-hunian.php, struk-pembayaran.php
+├── pengaturan-akun.php, google-auth.php, google-complete-profile.php
+├── verifikasi-email.php, kirim-ulang-verifikasi.php, notifikasi-midtrans.php
+├── api/                        # Endpoint JSON (buat-pembayaran, cek-ketersediaan, aktivasi-ulang, struk, dll.)
+├── assets/                     # CSS terkompilasi (tailwind.css, app.css, style.css), JS, dan gambar
+├── bin/                        # Skrip CLI penjadwalan (expire-reservasi.php)
+├── config/                     # Template config.example.php dan config.php lokal (diabaikan Git)
+├── dashboard/                  # Dashboard peran internal (pengelola.php, pemilik.php, admin.php)
+├── database/                   # schema.sql, seed.sql, seed-demo.sql, dan migrations/ (001–009)
+├── docs/                       # Dokumentasi teknis, panduan, rencana uji, dan tangkapan layar
+├── includes/                   # Modul inti PHP, logika bisnis, dan layout/ (head.php, foot.php)
+├── integrations/               # Kode Google Apps Script untuk pengiriman email verifikasi
+├── lang/                       # Kamus dwibahasa id.php dan en.php
+├── src/                        # Sumber input Tailwind CSS (input.css)
+├── tests/                      # Skrip uji otomatis CLI & Playwright serta cek-i18n.php
+├── composer.json               # Dependensi PHP (Midtrans SDK & Google API Client)
+└── package.json                # Skrip build/watch Tailwind CSS
 ```
 
 ---
 
-## Petunjuk Instalasi Cepat
+## 5. Prasyarat dan Instalasi
 
-1. **Pastikan Prasyarat Terpenuhi:** PHP $\ge$ 8.0 dengan ekstensi `pdo_mysql` dan `curl` aktif.
-2. **Buat Database & Impor Data:**
-   ```sql
-   CREATE DATABASE villa_joglo_masayu CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+### Prasyarat
+- **PHP >= 8.0** dengan ekstensi aktif: `pdo_mysql`, `curl`, `mbstring`, `openssl`, `json`, `fileinfo`, `gd`, `intl`.
+- **MySQL 8.0+** (atau MariaDB yang mendukung *Stored Generated Column* seperti di Laragon/XAMPP).
+- **Composer** dan **Node.js + npm**.
+
+### Langkah Instalasi (Windows / Laragon / `php -S`)
+1. **Kloning repositori & pasang dependensi:**
+   ```bash
+   git clone <url-repositori> website
+   cd website
+   composer install
+   npm install
+   npm run build
    ```
-   Impor berkas:
-   - `database/schema.sql`
-   - `database/seed.sql`
-3. **Salin Berkas Konfigurasi:**
+2. **Buat basis data:**
+   Buat database bernama `villa_joglo_masayu` (collation `utf8mb4_unicode_ci`) melalui phpMyAdmin atau MySQL CLI.
+3. **Impor skema dan data awal:**
+   - **Instalasi baru (database kosong):** impor `database/schema.sql` lalu `database/seed.sql` (opsional: `database/seed-demo.sql` hanya untuk data contoh demo, **jangan** dipakai di produksi).
+   - **Upgrade dari versi lama (database sudah terisi):** jalankan hanya berkas migrasi yang belum diterapkan secara berurutan di `database/migrations/`:
+     1. `001_dwibahasa.sql`
+     2. `003_pembayaran.sql`
+     3. `004_reservasi_offline.sql` (atau `php database/migrations/run_004.php`)
+     4. `add_email_verification.sql`
+     5. `add_google_signin.sql`
+     6. `005_virtual_account.sql` (atau `php database/migrations/run_005.php`)
+     7. `006_reservasi_kedaluwarsa.sql` (atau `php database/migrations/run_006.php`)
+     8. `007_perpanjang_kedaluwarsa.sql` (atau `php database/migrations/run_007.php`)
+     9. `008_kode_transaksi_dan_minimarket.sql` (atau `php database/migrations/run_008.php`)
+     10. `009_aktivasi_ulang.sql` (atau `php database/migrations/run_009.php`)
+4. **Siapkan berkas konfigurasi:**
    ```bash
    cp config/config.example.php config/config.php
    ```
-   Sesuaikan `DB_USER`, `DB_PASS`, dan `APP_URL` pada `config/config.php`.
-4. **Jalankan Aplikasi:**
-   - Melalui XAMPP/Laragon di folder `htdocs`/`www`.
-   - Atau melalui PHP built-in server:
-     ```bash
-     php -S localhost:8000
-     ```
-   - Buka `http://localhost:8000/index.php`.
+   Sesuaikan nilai pada `config/config.php` untuk kunci-kunci berikut (**jangan pernah memasukkan nilai rahasia ke dalam Git**):
+   - Basis data: `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS`, `DB_CHARSET`.
+   - Midtrans Sandbox (dari Dashboard Midtrans *Settings > Access Keys*): `MIDTRANS_SERVER_KEY`, `MIDTRANS_CLIENT_KEY`, `MIDTRANS_IS_PRODUCTION`.
+   - Batas waktu & aktivasi: `PEMBAYARAN_BATAS_JAM`, `PEMBAYARAN_BATAS_MIN_JAM`, `PEMBAYARAN_CHECKIN_BATAS_JAM`, `RESPONS_BATAS_JAM`, `AKTIVASI_MAKS`, `RESPONS_AKTIVASI_JAM`, `AKTIVASI_OTOMATIS_BATAS`, `JENDELA_KEDALUWARSA_HARI`.
+   - Aplikasi & OAuth/Email: `APP_NAME`, `APP_URL`, `APP_DEBUG`, `EMAIL_API_URL`, `EMAIL_API_SECRET` (dari deployment Google Apps Script di `integrations/google-apps-script`), serta `GOOGLE_CLIENT_ID` (dari Google Cloud Console OAuth 2.0).
+5. **Kata sandi akun Admin awal:**
+   Akun bawaan dari `seed.sql` menggunakan hash contoh. Segera perbarui kata sandi melalui fungsi PHP `password_hash('kata_sandi_baru', PASSWORD_DEFAULT)` lalu jalankan `UPDATE pengguna SET password_hash = '...' WHERE peran = 'admin'`, atau buat akun admin baru langsung lewat basis data sebelum digunakan.
+6. **Jalankan server lokal:**
+   ```bash
+   php -S 127.0.0.1:8000
+   ```
+
+Panduan instalasi rinci tersedia di [docs/PANDUAN_INSTALASI.md](docs/PANDUAN_INSTALASI.md).
 
 ---
 
-## Akun Awal untuk Pengujian (Seed)
+## 6. Pengujian Pembayaran Sandbox
 
-| Peran | Email | Kata Sandi | Tujuan Pengujian |
-|---|---|---|---|
-| **Admin** | `admin@joglomasayu.com` | `AdminMasayu2026!` | Menguji manajemen akun staf di `dashboard/admin.php` |
-| **Pengelola** | `pengelola@joglomasayu.com` | `Pengelola2026!` | Menguji konfirmasi/penolakan reservasi di `dashboard/pengelola.php` |
-| **Pemilik** | `pemilik@joglomasayu.com` | `Pemilik2026!` | Menguji laporan read-only dan estimasi nilai di `dashboard/pemilik.php` |
-| **Pelanggan** | `budi@gmail.com` | `Pelanggan2026!` | Menguji alur pemesanan dan riwayat reservasi di `reservasi-saya.php` |
-
-*(Pengingat: Ganti kata sandi Administrator saat implementasi di server produksi).*
+1. **Pembayaran via Popup Snap:** Login sebagai Pelanggan, buka `reservasi-saya.php` pada reservasi berstatus `dikonfirmasi`, lalu pilih metode **Virtual Account**, **QRIS**, atau **Minimarket**.
+2. **Simulator Midtrans:** Selesaikan pembayaran uji menggunakan halaman Simulator Midtrans Sandbox yang sesuai (VA Bank, QRIS, Alfamart, Indomaret, atau Deeplink e-wallet).
+   - Catatan: PIN pembayaran tidak pernah diminta di website Villa Joglo Masayu. Pada simulator e-wallet (misal ShopeePay), masukkan PIN uji resmi dari dokumentasi Midtrans Sandbox.
+3. **Sinkronisasi Status:**
+   - **Webhook lokal:** Gunakan `ngrok http 8000` dan daftarkan URL `<ngrok-url>/notifikasi-midtrans.php` pada *Payment Notification URL* di Dashboard Midtrans Sandbox.
+   - **Manual:** Klik tombol **"Cek status pembayaran"** pada kartu reservasi di `reservasi-saya.php` untuk memicu sinkronisasi langsung ke Midtrans API (`api/cek-status-pembayaran.php`).
 
 ---
 
-## Ringkasan Pengujian Sistem
+## 7. Keamanan Dasar
 
-Sistem diuji menggunakan 18 skenario pengujian komprehensif (T-01 sampai T-18) yang mencakup:
-- **Pengujian Fungsional Black-Box:** T-01 (informasi villa), T-02 (registrasi pelanggan), T-03 (login/logout), T-04 (reservasi valid), T-05 (validasi tanggal & kapasitas), T-06 (unit habis), T-08 (pemrosesan pengelola), T-09 (dashboard pemilik read-only), T-10 (manajemen akun admin).
-- **Pengujian Keamanan Dasar:** T-07 (pencegahan IDOR pada reservasi), T-10 (proteksi penonaktifan diri admin), T-11 (ketahanan SQL Injection dengan prepared statements), T-12 (ketahanan XSS dengan sanitasi `e()`).
-- **Pengujian Integrasi Pembayaran:** T-31 s.d. T-54 (pengujian alur pembayaran sandbox Midtrans, webhook idempoten, dan pencatatan tunai manual).
-- **Pengujian Kompatibilitas Antarmuka:** T-15 (pengujian responsif 360px, 768px, 1024px+).
-- **Pengujian Alur Logika White-Box:** T-16 (cabang logika tumpang tindih tanggal), T-17 (jalur verifikasi otorisasi peran), T-18 (formula estimasi tarif campuran).
-
-Rincian skenario pengujian lengkap tercatat pada [`docs/RENCANA_UJI.md`](docs/RENCANA_UJI.md).
+- **PDO Prepared Statements:** Seluruh kueri basis data memakai parameter terikat (`prepare`/`execute`) untuk mencegah SQL Injection.
+- **Escape Output (`e()`):** Semua keluaran teks pengguna ke HTML di-escape menggunakan `htmlspecialchars` via helper `e()`.
+- **Hashing Kata Sandi:** Kata sandi di-hash menggunakan `password_hash(..., PASSWORD_DEFAULT)` dan diverifikasi dengan `password_verify()`.
+- **Proteksi CSRF & RBAC:** Seluruh aksi pengubah data wajib lolos `csrf_verify()` dan `require_role(...)`, serta proteksi anti-IDOR pada endpoint reservasi, pembayaran, aktivasi ulang, dan struk.
+- **Verifikasi Signature Webhook:** `notifikasi-midtrans.php` memvalidasi `signature_key` SHA-512 (`order_id + status_code + gross_amount + MIDTRANS_SERVER_KEY`) sebelum memutasi data pembayaran.
+- **Isolasi Kunci Rahasia:** `config/config.php` dan `tmp/` dikecualikan melalui `.gitignore`. **Jangan pernah melakukan commit terhadap `config/config.php` atau menuliskan kunci/secret di kode maupun dokumentasi.**
 
 ---
 
-## Catatan Keamanan Dasar
+## 8. Ringkasan Pengujian
 
-1. **Prepared Statements PDO:** Seluruh manipulasi dan pembacaan SQL menggunakan parameter terikat (*bound parameters*) untuk menolak upaya *SQL Injection*.
-2. **Sanitasi Output Anti-XSS:** Seluruh data dinamis yang ditampilkan ke antarmuka di-escape menggunakan fungsi `e()` (`htmlspecialchars` dengan flag `ENT_QUOTES`).
-3. **Perlindungan CSRF:** Setiap formulir yang mengirimkan metode POST memuat token acak aman yang divalidasi oleh fungsi `csrf_verify()`.
-4. **Manajemen Sesi Aman:** Cookie sesi diatur dengan atribut `HttpOnly`, `SameSite=Lax`, dan regenerasi ID sesi (`session_regenerate_id(true)`) dilakukan setiap kali pengguna berhasil login.
-5. **Proteksi Akses Direktori:** Berkas `.htaccess` menolak akses langsung peramban ke direktori internal `config/`, `includes/`, `database/`, `cache/`, dan `docs/`.
+Rencana pengujian sistem terdokumentasi di [docs/RENCANA_UJI.md](docs/RENCANA_UJI.md) yang memuat **102 skenario** (`T-01` s.d. `T-18` dan `T-55` s.d. `T-138`):
+- **Skenario Proposal (`T-01` s.d. `T-18`):** `T-13` dan `T-14` (cuaca BMKG) dibatalkan/dihapus; **16 skenario lainnya (`T-01` s.d. `T-12`, `T-15` s.d. `T-18`) kolom hasilnya masih kosong** (menunggu demonstrasi pengujian formal).
+- **Skenario Fitur Lanjutan (`T-55` s.d. `T-138`):** Telah dieksekusi melalui skrip uji otomatis di `tests/` (`test_kedaluwarsa.php`, `test_kedaluwarsa_lanjutan.php`, `test_virtual_account.php`, `test_struk.php`, `matriks-pembayaran.php`, `test_aktivasi_ulang.php`, dan `cek-i18n.php`) dan seluruh skenario sukses maupun skenario negatif/pembatalan (`T-116` s.d. `T-118`) telah tercatat hasilnya di [docs/RENCANA_UJI.md](docs/RENCANA_UJI.md).
 
 ---
 
-## Status Pengembangan & Daftar TODO
+## 9. Keterbatasan dan Perbedaan dari Proposal
 
-Sistem telah menyelesaikan seluruh target implementasi fungsional F-01 sampai F-14 sesuai dengan proposal Proyek 3.
-Berikut adalah catatan penyesuaian (*TODO*) untuk tahap serah terima akhir bersama pengelola villa:
-- [ ] **TODO-01 (Kapasitas Fisik Unit):** Mengonfirmasi jumlah unit riil masing-masing tipe villa di lapangan (saat ini diset *placeholder* 1 unit per tipe villa).
-- [ ] **TODO-02 (Nomor WhatsApp Operasional):** Mengganti nomor WhatsApp contoh (`6281234567890`) dengan nomor telepon kontak resmi staf reservasi Joglo Masayu.
-- [ ] **TODO-03 (Foto Asli Bangunan):** Mengganti foto placeholder Unsplash dengan dokumentasi foto resolusi tinggi bangunan kayu asli Joglo Masayu.
-- [ ] **TODO-04 (Ganti Kata Sandi Admin):** Mengubah kata sandi awal akun Administrator pada database produksi.
+Ringkasan perbedaan antara proposal awal dan kondisi nyata saat ini (selengkapnya di [docs/SINKRONISASI_PROPOSAL.md](docs/SINKRONISASI_PROPOSAL.md) dan [docs/CATATAN_PENGEMBANGAN.md](docs/CATATAN_PENGEMBANGAN.md)):
+1. **Penghapusan Widget Cuaca BMKG:** Digantikan sepenuhnya oleh modul Payment Gateway Midtrans dan pencatatan tunai atas arahan dosen pembimbing.
+2. **Mode Sandbox & Tanpa Refund Otomatis:** Pembayaran online hanya berjalan di Midtrans Sandbox (uang uji). Jika terjadi pembayaran ganda atau pembayaran terlambat saat kamar terisi penuh, dana ditandai `ganda` untuk penanganan pengembalian dana (*refund*) manual oleh staf di luar sistem.
+3. **Pemicu Kedaluwarsa Tanpa Cron Bawaan:** Pengecekan reservasi & permintaan aktivasi kedaluwarsa berjalan secara oportunistik (setiap 60 detik saat halaman diakses) atau melalui penjadwal eksternal Task Scheduler/Cron ke `bin/expire-reservasi.php`.
+4. **Data Placeholder Frontend:** Beberapa elemen di antarmuka publik masih menggunakan data contoh, antara lain foto eksternal di `index.php`, tautan peta Google Maps umum (`Yogyakarta`), dan nomor WhatsApp dummy (`6281234567890`) di `reservasi-saya.php`.
+5. **Pengujian Formal Proposal:** Skenario `T-01` s.d. `T-18` di `docs/RENCANA_UJI.md` belum diisi hasil demonstrasi formalnya.
 
 ---
 
-## Tautan Dokumen Pendukung
+## 10. Dokumentasi Lanjutan, Alur Git, dan Kontributor
 
-- [Panduan Instalasi Lengkap](docs/PANDUAN_INSTALASI.md)
-- [Panduan Penggunaan per Peran](docs/PANDUAN_PENGGUNAAN.md)
-- [Struktur & Kamus Basis Data](docs/STRUKTUR_DATABASE.md)
-- [Rencana & Skenario Pengujian (T-01 s.d. T-18)](docs/RENCANA_UJI.md)
-- [Dokumentasi Perubahan Frontend](docs/PERUBAHAN_FRONTEND.md)
-- [Panduan Integrasi Manual](docs/INTEGRASI_MANUAL.md)
-- [Sinkronisasi & Penyelarasan Proposal](docs/SINKRONISASI_PROPOSAL.md)
+### Daftar Dokumentasi di `docs/`
+- [docs/PANDUAN_INSTALASI.md](docs/PANDUAN_INSTALASI.md) — Panduan instalasi lengkap dan konfigurasi penjadwal kedaluwarsa.
+- [docs/PANDUAN_PENGGUNAAN.md](docs/PANDUAN_PENGGUNAAN.md) — Panduan penggunaan sistem per peran pengguna.
+- [docs/STRUKTUR_DATABASE.md](docs/STRUKTUR_DATABASE.md) — ERD, kamus data, dan relasi tabel basis data.
+- [docs/RENCANA_UJI.md](docs/RENCANA_UJI.md) — Tabel skenario pengujian sistem (`T-01` s.d. `T-138`).
+- [docs/SINKRONISASI_PROPOSAL.md](docs/SINKRONISASI_PROPOSAL.md) — Daftar penyesuaian implementasi terhadap naskah proposal.
+- [docs/CATATAN_PENGEMBANGAN.md](docs/CATATAN_PENGEMBANGAN.md) — Catatan teknis riwayat pengembangan bertahap.
+- [docs/DESIGN_TOKENS.md](docs/DESIGN_TOKENS.md), [docs/AUDIT_FRONTEND.md](docs/AUDIT_FRONTEND.md), [docs/AUDIT_LANJUTAN.md](docs/AUDIT_LANJUTAN.md), [docs/DIAGNOSIS_HEADER.md](docs/DIAGNOSIS_HEADER.md), [docs/INTEGRASI_MANUAL.md](docs/INTEGRASI_MANUAL.md), [docs/PARITAS_VISUAL.md](docs/PARITAS_VISUAL.md), [docs/PERUBAHAN_FRONTEND.md](docs/PERUBAHAN_FRONTEND.md).
+
+### Alur Kerja Git
+- Selalu lakukan `git pull` sebelum `git push`, dan hindari `git push --force` pada branch `main`.
+- Setiap perubahan skema basis data wajib dibuatkan berkas migrasi bernomor urut berikutnya di `database/migrations/` yang bersifat idempoten.
+
+### Kontributor (Berdasarkan `git log`)
+- `farhan123853` (Farhan Malik Ibrahim): 61 commit — antarmuka frontend/Tailwind, backend PHP, skema & migrasi `001`–`009`, integrasi Midtrans, kedaluwarsa & aktivasi ulang, pengujian, serta dokumentasi.
+- `Averouse` (Abdullah Averouse Ibnu Sina): 3 commit — penggabungan PR #1, fitur verifikasi email pelanggan (PR #2), dan autentikasi Google Sign-In (PR #3).
+- `getgli`: 2 commit — perbaikan SQL awal serta pembaruan dependensi `npm`.
+
+---
+
+*Proyek ini dikembangkan untuk keperluan akademik Proyek 3 — D4 Teknik Informatika, Universitas Logistik dan Bisnis Internasional (ULBI).*
