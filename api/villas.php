@@ -20,22 +20,22 @@ try {
     // Foto fallback sesuai aset frontend
     $defaultPhotos = [
         'joglo-wulung' => [
-            'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=1200&q=80',
-            'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=1200&q=80',
-            'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200&q=80',
-            'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=1200&q=80'
+            'assets/images/villa/KamarTidurKasurKingQueenSize.webp',
+            'assets/images/villa/KamarMandiToiletDudukShowerTertutupDenganKaca.webp',
+            'assets/images/villa/KamarMandiWastafelShowerTertutupDenganKaca.webp',
+            'assets/images/villa/DiluarTerasDuaKursiDudukDepanKebun.webp'
         ],
         'joglo-saren' => [
-            'https://images.unsplash.com/photo-1540541338287-41700207dee6?w=1200&q=80',
-            'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1200&q=80',
-            'https://images.unsplash.com/photo-1578898887932-dce23a595ad4?w=1200&q=80',
-            'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1200&q=80'
+            'assets/images/villa/KamarTidurKasurMejaKursi.webp',
+            'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi.webp',
+            'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi(CloseUp).webp',
+            'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi(GambarMirip).webp'
         ],
         'joglo-agung' => [
-            'https://images.unsplash.com/photo-1445019980597-93fa8acb246c?w=1200&q=80',
-            'https://images.unsplash.com/photo-1551882547-ff40c4fe1fa7?w=1200&q=80',
-            'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=1200&q=80',
-            'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=1200&q=80'
+            'assets/images/villa/Dapur.webp',
+            'assets/images/villa/DapurPintuTerbukaDiluarAdaKebun.webp',
+            'assets/images/villa/DapurPosisiKameraBerbeda.webp',
+            'assets/images/villa/TerasDenganPosisiKameraBeda.webp'
         ]
     ];
 

@@ -102,8 +102,8 @@ $pageDesc  = 'Joglo Masayu menawarkan pengalaman menginap premium di villa joglo
 
         <div class="tentang-photo reveal">
           <div class="photo-frame">
-            <img src="https://images.unsplash.com/photo-1570129477492-45c003edd2be?w=720&q=80"
-              alt="Interior villa joglo Masayu" width="720" height="900" loading="lazy" class="photo-cover" />
+            <img src="assets/images/villa/DiluarTerasDuaKursiDudukDepanKebun.webp"
+              alt="Teras villa menghadap kebun" width="720" height="900" loading="lazy" class="photo-cover" />
           </div>
         </div>
 

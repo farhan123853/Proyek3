@@ -7,23 +7,33 @@ const CONFIG = {
   mapsEmbedUrl: 'https://maps.google.com/maps?q=Yogyakarta&t=&z=13&ie=UTF8&iwloc=&output=embed',
 
   heroImages: [
-    'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=900&q=80', // hero-1
-    'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=900&q=80', // hero-2
-    'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=900&q=80', // hero-3
-    'https://images.unsplash.com/photo-1540541338287-41700207dee6?w=900&q=80', // hero-4
-    // Add images/hero-1.jpg, hero-2.jpg etc. here when real photos are ready
+    'assets/images/villa/Kebun.webp',
+    'assets/images/villa/DiluarTerasDuaKursiDudukDepanKebun.webp',
+    'assets/images/villa/JembatanaCintaSebagaiLokasiBefotoDiVilla.webp',
+    'assets/images/villa/AreaTendaPerkemahan.webp',
   ],
 
   galleryImages: [
-    { src: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=800&q=80', alt: 'Kolam renang villa joglo', span: 'tall' },
-    { src: 'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=800&q=80', alt: 'Interior kamar tidur joglo', span: '' },
-    { src: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=800&q=80', alt: 'Ruang tamu terbuka', span: '' },
-    { src: 'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=800&q=80', alt: 'Dapur joglo tradisional', span: '' },
-    { src: 'https://images.unsplash.com/photo-1540541338287-41700207dee6?w=800&q=80', alt: 'Teras villa dengan pemandangan', span: '' },
-    { src: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=800&q=80', alt: 'Detail interior kayu jati joglo', span: '' },
-    { src: 'https://images.unsplash.com/photo-1578898887932-dce23a595ad4?w=800&q=80', alt: 'Kamar mandi outdoor', span: '' },
-    { src: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=800&q=80', alt: 'Sarapan pagi di joglo', span: 'wide' },
-    // Add images/gallery-1.jpg etc. here when real photos are ready
+    { src: 'assets/images/villa/AreaTendaPerkemahan.webp', alt: 'Area tenda perkemahan', span: 'tall' },
+    { src: 'assets/images/villa/AreaTendaPerkemahanCloseUp.webp', alt: 'Area tenda perkemahan dari dekat', span: '' },
+    { src: 'assets/images/villa/DalamTendaPerkemahan.webp', alt: 'Bagian dalam tenda perkemahan', span: '' },
+    { src: 'assets/images/villa/Dapur.webp', alt: 'Dapur villa', span: '' },
+    { src: 'assets/images/villa/DapurPintuTerbukaDiluarAdaKebun.webp', alt: 'Dapur dengan pintu terbuka menghadap kebun', span: '' },
+    { src: 'assets/images/villa/DapurPosisiKameraBerbeda.webp', alt: 'Dapur villa dari sudut berbeda', span: '' },
+    { src: 'assets/images/villa/DiluarTerasDuaKursiDudukDepanKebun.webp', alt: 'Teras dengan dua kursi menghadap kebun', span: '' },
+    { src: 'assets/images/villa/JembatanaCintaSebagaiLokasiBefotoDiVilla.webp', alt: 'Jembatan Cinta di area villa', span: 'wide' },
+    { src: 'assets/images/villa/KamarMandiToiletDudukShowerTertutupDenganKaca.webp', alt: 'Kamar mandi dengan toilet duduk dan shower berkaca', span: '' },
+    { src: 'assets/images/villa/KamarMandiWastafelShowerTertutupDenganKaca.webp', alt: 'Wastafel dan shower berkaca di kamar mandi', span: '' },
+    { src: 'assets/images/villa/KamarTidurKasurKingQueenSize.webp', alt: 'Kamar tidur dengan kasur king atau queen', span: '' },
+    { src: 'assets/images/villa/KamarTidurKasurMejaKursi.webp', alt: 'Kamar tidur dengan meja dan kursi', span: '' },
+    { src: 'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi.webp', alt: 'Kamar dengan TV, dapur, dua kasur, dan meja kursi', span: '' },
+    { src: 'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi(CloseUp).webp', alt: 'Detail kamar dengan TV dan dua kasur', span: '' },
+    { src: 'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi(GambarMirip).webp', alt: 'Sudut lain kamar dengan TV dan dua kasur', span: '' },
+    { src: 'assets/images/villa/Kebun.webp', alt: 'Kebun villa', span: '' },
+    { src: 'assets/images/villa/MejaKursiPiknikSampingTenda.webp', alt: 'Meja dan kursi piknik di samping tenda', span: '' },
+    { src: 'assets/images/villa/PosTunggu.webp', alt: 'Pos tunggu di area villa', span: '' },
+    { src: 'assets/images/villa/PosTungguGambarMirip.webp', alt: 'Pos tunggu dari sudut berbeda', span: '' },
+    { src: 'assets/images/villa/TerasDenganPosisiKameraBeda.webp', alt: 'Teras villa dari sudut berbeda', span: '' },
   ],
 };
 
@@ -227,11 +237,10 @@ const VILLAS = [
     name: 'Joglo Wulung',
     code: 'Villa 01',
     photos: [
-      'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=1200&q=80',
-      'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=1200&q=80',
-      'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=1200&q=80',
-      'https://images.unsplash.com/photo-1520250497591-112f2f40a3f4?w=1200&q=80',
-      // Replace with: images/villa-wulung-1.jpg, villa-wulung-2.jpg, etc.
+      'assets/images/villa/KamarTidurKasurKingQueenSize.webp',
+      'assets/images/villa/KamarMandiToiletDudukShowerTertutupDenganKaca.webp',
+      'assets/images/villa/KamarMandiWastafelShowerTertutupDenganKaca.webp',
+      'assets/images/villa/DiluarTerasDuaKursiDudukDepanKebun.webp',
     ],
     price: {
       weekday: { id: 'Rp 1.500.000', en: 'IDR 1,500,000' },
@@ -262,11 +271,10 @@ const VILLAS = [
     name: 'Joglo Saren',
     code: 'Villa 02',
     photos: [
-      'https://images.unsplash.com/photo-1540541338287-41700207dee6?w=1200&q=80',
-      'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=1200&q=80',
-      'https://images.unsplash.com/photo-1578898887932-dce23a595ad4?w=1200&q=80',
-      'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=1200&q=80',
-      // Replace with: images/villa-saren-1.jpg, etc.
+      'assets/images/villa/KamarTidurKasurMejaKursi.webp',
+      'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi.webp',
+      'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi(CloseUp).webp',
+      'assets/images/villa/KamarTidurTvDapurKasur2MejaKursi(GambarMirip).webp',
     ],
     price: {
       weekday: { id: 'Rp 2.200.000', en: 'IDR 2,200,000' },
@@ -297,11 +305,10 @@ const VILLAS = [
     name: 'Joglo Agung',
     code: 'Villa 03',
     photos: [
-      'https://images.unsplash.com/photo-1445019980597-93fa8acb246c?w=1200&q=80',
-      'https://images.unsplash.com/photo-1551882547-ff40c4fe1fa7?w=1200&q=80',
-      'https://images.unsplash.com/photo-1582719508461-905c673771fd?w=1200&q=80',
-      'https://images.unsplash.com/photo-1571896349842-33c89424de2d?w=1200&q=80',
-      // Replace with: images/villa-agung-1.jpg, etc.
+      'assets/images/villa/Dapur.webp',
+      'assets/images/villa/DapurPintuTerbukaDiluarAdaKebun.webp',
+      'assets/images/villa/DapurPosisiKameraBerbeda.webp',
+      'assets/images/villa/TerasDenganPosisiKameraBeda.webp',
     ],
     price: {
       weekday: { id: 'Rp 3.800.000', en: 'IDR 3,800,000' },
