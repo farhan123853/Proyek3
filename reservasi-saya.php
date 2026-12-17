@@ -208,15 +208,34 @@ require_once __DIR__ . '/includes/layout/head.php';
               <div class="w-10 sm:w-16 h-0.5 <?= ($r['status'] === 'dikonfirmasi') ? 'bg-emerald-500' : 'bg-stone-200' ?> mb-4"></div>
 
               <!-- Langkah 2: Bayar -->
+              <?php
+                $isResExpired = ($r['status'] === 'kedaluwarsa');
+                $step2CircleClass = 'bg-stone-200 text-stone-500';
+                $step2TextClass = 'text-stone-400';
+                $step2Label = t('payment.step_2_pay');
+                if ($statusBayar === 'lunas') {
+                    $step2CircleClass = 'bg-emerald-600 text-white';
+                    $step2TextClass = 'text-stone-700';
+                } elseif ($isResExpired) {
+                    $step2CircleClass = 'bg-rose-100 text-rose-700 border border-rose-300';
+                    $step2TextClass = 'text-rose-700 font-semibold';
+                    $step2Label = t('activation.step_2_expired');
+                } elseif ($r['status'] === 'dikonfirmasi') {
+                    $step2CircleClass = 'bg-amber-600 text-white ring-4 ring-amber-100';
+                    $step2TextClass = 'text-amber-800 font-bold';
+                }
+              ?>
               <div class="flex-1 flex flex-col items-center">
-                <div class="w-7 h-7 rounded-full flex items-center justify-center mb-1.5 <?= ($r['status'] === 'dikonfirmasi' && $statusBayar !== 'lunas') ? 'bg-amber-600 text-white ring-4 ring-amber-100' : (($statusBayar === 'lunas') ? 'bg-emerald-600 text-white' : 'bg-stone-200 text-stone-500') ?>">
+                <div class="w-7 h-7 rounded-full flex items-center justify-center mb-1.5 <?= $step2CircleClass ?>">
                   <?php if ($statusBayar === 'lunas'): ?>
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
+                  <?php elseif ($isResExpired): ?>
+                    <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12"/></svg>
                   <?php else: ?>
                     <span>2</span>
                   <?php endif; ?>
                 </div>
-                <span class="<?= ($r['status'] === 'dikonfirmasi' && $statusBayar !== 'lunas') ? 'text-amber-800 font-bold' : (($statusBayar === 'lunas') ? 'text-stone-700' : 'text-stone-400') ?>"><?= t('payment.step_2_pay') ?></span>
+                <span class="<?= $step2TextClass ?>"><?= e($step2Label) ?></span>
               </div>
 
               <div class="w-10 sm:w-16 h-0.5 <?= ($statusBayar === 'lunas') ? 'bg-emerald-500' : 'bg-stone-200' ?> mb-4"></div>
@@ -535,26 +554,15 @@ require_once __DIR__ . '/includes/layout/head.php';
               <?php endif; ?>
 
             <?php elseif ($r['status'] === 'kedaluwarsa'): ?>
-              <!-- KONDISI 3: Kedaluwarsa -->
+              <!-- KONDISI 3: Kedaluwarsa (menggunakan status_aktivasi() sebagai satu sumber kebenaran) -->
               <?php
                 $waktuKedaluwarsaStr = !empty($r['kedaluwarsa_pada'])
                     ? date('d M Y, H:i', strtotime($r['kedaluwarsa_pada'])) . ' WIB'
                     : $batasWaktuStr;
 
-                $slotMasihTersedia = false;
-                if ($r['tanggal_checkin'] >= date('Y-m-d')) {
-                    $ketersediaan = hitung_ketersediaan((int)$r['id_tipe'], $r['tanggal_checkin'], $r['tanggal_checkout'], $pdo);
-                    if (!empty($ketersediaan['malam'])) {
-                        $adaPenuh = false;
-                        foreach ($ketersediaan['malam'] as $malam) {
-                            if ($malam['status'] === 'penuh') {
-                                $adaPenuh = true;
-                                break;
-                            }
-                        }
-                        $slotMasihTersedia = !$adaPenuh;
-                    }
-                }
+                $stAkt = status_aktivasi($r, $userId, $pdo);
+                $statusAktKode = $stAkt['status'];
+                $slotMasihTersedia = $stAkt['tanggal_belum_lewat'] && $stAkt['tanggal_kosong'];
 
                 $pesanWaExpired = urlencode(get_active_lang() === 'en'
                     ? "Hello Joglo Masayu, my reservation #RSV-{$idRes} ({$r['nama_villa']}) has expired. I would like to inquire about rebooking."
@@ -562,15 +570,8 @@ require_once __DIR__ . '/includes/layout/head.php';
                 );
 
                 $aktivasiList = $detail['aktivasiList'] ?? [];
-                $permDiajukan = null;
+                $permDiajukan = $stAkt['permintaan_diajukan'];
                 $permTerakhir = $aktivasiList[0] ?? null;
-                foreach ($aktivasiList as $pa) {
-                    if ($pa['status'] === 'diajukan') {
-                        $permDiajukan = $pa;
-                        break;
-                    }
-                }
-                $syaratAktivasi = cek_syarat_ajukan_aktivasi($pdo, $r, $userId);
                 $alasanLabelMap = [
                     'lupa'          => t('activation.reason_lupa'),
                     'kendala_bayar' => t('activation.reason_kendala_bayar'),
@@ -579,35 +580,44 @@ require_once __DIR__ . '/includes/layout/head.php';
                 ];
               ?>
               <div class="w-full space-y-3">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div class="text-xs text-stone-600 space-y-1.5 flex-1">
+                <div class="flex flex-col gap-3">
+                  <div class="text-xs text-stone-600 space-y-2 w-full">
                     <div class="flex items-center gap-2 flex-wrap">
                       <span class="badge-status status-kedaluwarsa text-xs px-2.5 py-0.5 rounded-full font-semibold">
                         <?= e(t('my_bookings.status_kedaluwarsa')) ?>
                       </span>
-                      <?php if ($slotMasihTersedia): ?>
-                        <span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full text-[11px] font-semibold">
-                          <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                          <span><?= e(t('my_bookings.slot_still_available')) ?></span>
-                        </span>
-                      <?php else: ?>
-                        <span class="inline-flex items-center gap-1 text-stone-600 bg-stone-100 border border-stone-200 px-2 py-0.5 rounded-full text-[11px] font-medium">
-                          <span><?= e(t('my_bookings.slot_not_available')) ?></span>
-                        </span>
+                      <?php if ($stAkt['tanggal_belum_lewat']): ?>
+                        <?php if ($slotMasihTersedia): ?>
+                          <span class="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full text-[11px] font-semibold">
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
+                            <span><?= e(t('my_bookings.slot_still_available')) ?></span>
+                          </span>
+                        <?php else: ?>
+                          <span class="inline-flex items-center gap-1 text-stone-600 bg-stone-100 border border-stone-200 px-2.5 py-0.5 rounded-full text-[11px] font-medium">
+                            <span><?= e(t('my_bookings.slot_not_available')) ?></span>
+                          </span>
+                        <?php endif; ?>
                       <?php endif; ?>
                     </div>
-                    <p class="text-stone-600 mb-0">
-                      <?php if (empty($r['batas_bayar_pada'])): ?>
-                        <?= e(t('expiration.expired_not_processed_desc')) ?>
+                    <p class="text-stone-600 mb-0 leading-relaxed">
+                      <?php if ($statusAktKode === 'tanggal_lewat'): ?>
+                        <?= e(t('activation.desc_date_passed')) ?>
+                      <?php elseif ($statusAktKode === 'bukan_karena_bayar'): ?>
+                        <?= e(t('activation.desc_not_processed_rebook')) ?>
+                      <?php elseif ($statusAktKode === 'tanggal_penuh'): ?>
+                        <?= e(t('activation.desc_date_booked')) ?>
+                      <?php elseif ($statusAktKode === 'jatah_habis'): ?>
+                        <?= e(t('activation.desc_quota_used')) ?>
                       <?php else: ?>
                         <?= e(t('my_bookings.expired_desc', ['waktu' => $waktuKedaluwarsaStr])) ?>
                       <?php endif; ?>
                     </p>
                   </div>
-                  <div class="flex items-center gap-2 flex-wrap shrink-0">
-                    <?php if ($syaratAktivasi['boleh']): ?>
+
+                  <div class="flex flex-wrap items-center gap-2.5 w-full">
+                    <?php if ($statusAktKode === 'dapat_diajukan'): ?>
                       <button type="button"
-                        class="btn btn-sm bg-blue-600 hover:bg-blue-700 text-white text-xs py-1.5 px-3 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-sm btn-open-aktivasi-modal"
+                        class="btn btn-sm bg-blue-600 hover:bg-blue-700 text-white text-xs min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3.5 rounded-lg font-semibold inline-flex items-center gap-1.5 shadow-sm btn-open-aktivasi-modal"
                         data-id="<?= $idRes ?>"
                         data-id-tipe="<?= (int)$r['id_tipe'] ?>"
                         data-kode="#RSV-<?= $idRes ?>"
@@ -615,15 +625,40 @@ require_once __DIR__ . '/includes/layout/head.php';
                         <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
                         <span><?= e(t('activation.btn_request')) ?></span>
                       </button>
+                      <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>&checkin=<?= e($r['tanggal_checkin']) ?>&checkout=<?= e($r['tanggal_checkout']) ?>&tamu=<?= e($r['jumlah_tamu']) ?>" class="btn btn-sm btn-gold text-xs min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3.5 inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <span><?= e(t('my_bookings.rebook_same_date')) ?></span>
+                      </a>
+                    <?php elseif ($statusAktKode === 'tanggal_penuh'): ?>
+                      <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>" class="btn btn-sm btn-gold text-xs min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3.5 inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <span><?= e(t('activation.btn_choose_other_date')) ?></span>
+                      </a>
+                    <?php elseif ($statusAktKode === 'tanggal_lewat'): ?>
+                      <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>" class="btn btn-sm btn-gold text-xs min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3.5 inline-flex items-center gap-1.5">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <span><?= e(t('activation.btn_book_new_date')) ?></span>
+                      </a>
+                    <?php elseif (in_array($statusAktKode, ['jatah_habis', 'bukan_karena_bayar'], true)): ?>
+                      <?php if ($slotMasihTersedia): ?>
+                        <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>&checkin=<?= e($r['tanggal_checkin']) ?>&checkout=<?= e($r['tanggal_checkout']) ?>&tamu=<?= e($r['jumlah_tamu']) ?>" class="btn btn-sm btn-gold text-xs min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3.5 inline-flex items-center gap-1.5">
+                          <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                          <span><?= e(t('my_bookings.rebook_same_date')) ?></span>
+                        </a>
+                      <?php elseif ($stAkt['tanggal_belum_lewat']): ?>
+                        <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>" class="btn btn-sm btn-gold text-xs min-h-[44px] sm:min-h-0 py-2 sm:py-1.5 px-3.5 inline-flex items-center gap-1.5">
+                          <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                          <span><?= e(t('activation.btn_choose_other_date')) ?></span>
+                        </a>
+                      <?php endif; ?>
                     <?php endif; ?>
-                    <a href="reservasi.php?id_tipe=<?= (int)$r['id_tipe'] ?>&checkin=<?= e($r['tanggal_checkin']) ?>&checkout=<?= e($r['tanggal_checkout']) ?>&tamu=<?= e($r['jumlah_tamu']) ?>" class="btn btn-sm btn-gold text-xs py-1.5 px-3 inline-flex items-center gap-1.5">
-                      <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                      <span><?= e(t('my_bookings.rebook_same_date')) ?></span>
-                    </a>
-                    <a href="https://wa.me/6281234567890?text=<?= $pesanWaExpired ?>" target="_blank" rel="noopener" class="btn btn-sm btn-ghost text-xs inline-flex items-center gap-1.5 text-emerald-800 border-emerald-200 hover:bg-emerald-50 py-1.5 px-3">
-                      <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.288.043.088.072.191.014.306-.058.115-.087.187-.173.289l-.26.302c-.087.087-.179.182-.077.357.101.174.451.744.969 1.205.666.594 1.229.778 1.403.865.174.087.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/></svg>
-                      <span><?= e(t('my_bookings.btn_whatsapp')) ?></span>
-                    </a>
+
+                    <?php if ($statusAktKode !== 'sudah_ada_permintaan'): ?>
+                      <a href="https://wa.me/6281234567890?text=<?= $pesanWaExpired ?>" target="_blank" rel="noopener" class="btn btn-sm btn-ghost text-xs min-h-[44px] sm:min-h-0 inline-flex items-center gap-1.5 text-emerald-800 border-emerald-200 hover:bg-emerald-50 py-2 sm:py-1.5 px-3.5">
+                        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 24 24"><path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.007c.106.005.249-.04.39.298.144.347.491 1.2.534 1.288.043.088.072.191.014.306-.058.115-.087.187-.173.289l-.26.302c-.087.087-.179.182-.077.357.101.174.451.744.969 1.205.666.594 1.229.778 1.403.865.174.087.275.072.376-.043.101-.116.433-.506.549-.68.116-.173.231-.145.39-.087s1.011.477 1.184.564.289.13.332.202c.043.073.043.419-.101.824z"/></svg>
+                        <span><?= e(t('my_bookings.btn_whatsapp')) ?></span>
+                      </a>
+                    <?php endif; ?>
                   </div>
                 </div>
 

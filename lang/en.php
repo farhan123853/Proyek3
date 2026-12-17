@@ -501,6 +501,12 @@ return [
         'err_tanggal_penuh' => 'Dates are already booked, please choose other dates.',
         'err_alasan_tidak_valid' => 'The selected reason or description is invalid.',
         'err_bukan_pemilik' => 'You are not authorized to access this reservation.',
+        'desc_not_processed_rebook' => 'Reservation expired before Manager review. No reactivation needed, simply book again.',
+        'desc_date_passed' => 'The check-in date has passed.',
+        'desc_quota_used' => 'The reactivation quota for this reservation has been used.',
+        'desc_date_booked' => 'Dates are already booked.',
+        'btn_book_new_date' => 'Book new dates',
+        'step_2_expired' => 'Expired',
     ],
     'toast' => [
         'success' => 'Success',

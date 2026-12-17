@@ -28,6 +28,7 @@ return [
     'RESPONS_AKTIVASI_JAM'         => 24,
     'AKTIVASI_OTOMATIS_BATAS'      => 2,
     'JENDELA_KEDALUWARSA_HARI'     => 90,
+    'AKTIVASI_MIN_HARI_SEBELUM_CHECKIN' => 1,
 
     // ── Aplikasi & URL ───────────────────────────────────────
     // Digunakan sebagai <base href="..."> untuk konsistensi tautan dan path aset.

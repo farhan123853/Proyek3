@@ -95,48 +95,161 @@ function hitung_reservasi_dikonfirmasi_belum_bayar(PDO $pdo, int $idPelanggan, ?
 }
 
 /**
- * Memeriksa apakah reservasi memenuhi syarat untuk diajukan aktivasi ulang oleh pelanggan.
+ * Satu sumber kebenaran untuk kelayakan & status aktivasi ulang reservasi kedaluwarsa.
+ * Digunakan oleh endpoint server (validasi) dan tampilan pelanggan (menentukan tombol & pesan).
  *
- * @return array{boleh:bool, alasan_gagal:string, jatah_terpakai:int, batas_maks:int, ada_diajukan:bool}
+ * Mengembalikan status salah satu dari:
+ * 'dapat_diajukan' | 'tanggal_lewat' | 'tanggal_penuh' | 'sudah_ada_permintaan' |
+ * 'jatah_habis' | 'bukan_karena_bayar' | 'tidak_berlaku'
+ *
+ * @return array{
+ *   status:string,
+ *   kode_error:string,
+ *   pesan:string,
+ *   boleh:bool,
+ *   tanggal_belum_lewat:bool,
+ *   tanggal_kosong:bool,
+ *   jatah_terpakai:int,
+ *   batas_maks:int,
+ *   permintaan_diajukan:array|null,
+ *   penghalang:string[]
+ * }
  */
-function cek_syarat_ajukan_aktivasi(PDO $pdo, array $reservasi, int $idPelanggan): array
+function status_aktivasi(array $reservasi, int $idPelanggan, ?PDO $pdo = null): array
 {
+    if ($pdo === null) {
+        $pdo = get_db();
+    }
+
     $maks = defined('AKTIVASI_MAKS') ? (int)AKTIVASI_MAKS : 1;
+    $minHari = defined('AKTIVASI_MIN_HARI_SEBELUM_CHECKIN') ? max(1, (int)AKTIVASI_MIN_HARI_SEBELUM_CHECKIN) : 1;
     $idRes = (int)($reservasi['id_reservasi'] ?? 0);
+    $checkin = (string)($reservasi['tanggal_checkin'] ?? '1970-01-01');
+    $checkout = (string)($reservasi['tanggal_checkout'] ?? '1970-01-01');
+    $minCheckinDate = date('Y-m-d', strtotime('+' . $minHari . ' days'));
+    $tanggalBelumLewat = ($checkin >= $minCheckinDate);
+
+    $base = [
+        'status'              => 'tidak_berlaku',
+        'kode_error'          => 'tidak_berlaku',
+        'pesan'               => '',
+        'boleh'               => false,
+        'tanggal_belum_lewat' => $tanggalBelumLewat,
+        'tanggal_kosong'      => false,
+        'jatah_terpakai'      => 0,
+        'batas_maks'          => $maks,
+        'permintaan_diajukan' => null,
+        'penghalang'          => [],
+    ];
 
     if ((int)($reservasi['id_pelanggan'] ?? 0) !== $idPelanggan) {
-        return ['boleh' => false, 'kode' => 'bukan_pemilik', 'alasan_gagal' => 'Reservasi ini bukan milik akun Anda.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
+        $base['kode_error'] = 'bukan_pemilik';
+        $base['pesan'] = 'Reservasi ini bukan milik akun Anda.';
+        return $base;
     }
 
     if (($reservasi['status'] ?? '') !== 'kedaluwarsa') {
-        return ['boleh' => false, 'kode' => 'tidak_berlaku', 'alasan_gagal' => 'Hanya reservasi berstatus kedaluwarsa yang dapat diajukan aktivasi ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
+        $base['pesan'] = 'Hanya reservasi berstatus kedaluwarsa yang dapat diajukan aktivasi ulang.';
+        return $base;
     }
 
-    // Harus kedaluwarsa karena tidak dibayar (punya batas_bayar_pada), bukan karena permintaan 'menunggu' tidak diproses
-    if (empty($reservasi['batas_bayar_pada'])) {
-        return ['boleh' => false, 'kode' => 'bukan_karena_bayar', 'alasan_gagal' => 'Reservasi yang kedaluwarsa sebelum dikonfirmasi pengelola tidak dapat diajukan aktivasi ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
+    // Cek ketersediaan hanya bila tanggal belum lewat (WIB)
+    $cekKetersediaan = ['penuh' => true, 'penghalang' => []];
+    if ($tanggalBelumLewat && !empty($reservasi['id_tipe'])) {
+        $cekKetersediaan = cari_penghalang_ketersediaan($pdo, (int)$reservasi['id_tipe'], $checkin, $checkout);
+    }
+    $base['tanggal_kosong'] = $tanggalBelumLewat && !$cekKetersediaan['penuh'];
+    $base['penghalang'] = $cekKetersediaan['penghalang'] ?? [];
+
+    // Cek penyebab kedaluwarsa: harus karena tidak dibayar
+    $bukanKarenaBayar = empty($reservasi['batas_bayar_pada']);
+    if (!$bukanKarenaBayar) {
+        $stmtLogExp = $pdo->prepare("
+            SELECT `alasan`
+            FROM `reservasi_log`
+            WHERE `id_reservasi` = ? AND `ke_status` = 'kedaluwarsa'
+            ORDER BY `id_log` DESC
+            LIMIT 1
+        ");
+        $stmtLogExp->execute([$idRes]);
+        $alasanLog = (string)($stmtLogExp->fetchColumn() ?: '');
+        if ($alasanLog !== '' && stripos($alasanLog, 'tidak diproses tepat waktu') !== false) {
+            $bukanKarenaBayar = true;
+        }
     }
 
-    // Check-in belum lewat (batas hari-H jam 14:00 WIB)
-    $tsCheckinBatas = strtotime(($reservasi['tanggal_checkin'] ?? '1970-01-01') . ' 14:00:00');
-    if ($tsCheckinBatas <= time()) {
-        return ['boleh' => false, 'kode' => 'sudah_lewat', 'alasan_gagal' => 'Tanggal check-in sudah lewat sehingga reservasi tidak dapat diaktifkan ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
+    if ($bukanKarenaBayar) {
+        $base['status'] = 'bukan_karena_bayar';
+        $base['kode_error'] = 'bukan_karena_bayar';
+        $base['pesan'] = 'Reservasi yang kedaluwarsa sebelum dikonfirmasi pengelola tidak dapat diajukan aktivasi ulang.';
+        return $base;
     }
 
     // Cek apakah ada permintaan 'diajukan'
-    $stmtAktif = $pdo->prepare("SELECT `id_permintaan` FROM `permintaan_aktivasi` WHERE `id_reservasi` = ? AND `status` = 'diajukan' LIMIT 1");
+    $stmtAktif = $pdo->prepare("
+        SELECT `id_permintaan`, `alasan_kode`, `alasan_teks`, `status`, `dibuat_pada`
+        FROM `permintaan_aktivasi`
+        WHERE `id_reservasi` = ? AND `status` = 'diajukan'
+        LIMIT 1
+    ");
     $stmtAktif->execute([$idRes]);
-    $adaDiajukan = (bool)$stmtAktif->fetchColumn();
-    if ($adaDiajukan) {
-        return ['boleh' => false, 'kode' => 'sudah_ada_permintaan', 'alasan_gagal' => 'Sudah ada permintaan aktivasi ulang yang sedang menunggu keputusan.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => true];
+    $permDiajukan = $stmtAktif->fetch(PDO::FETCH_ASSOC) ?: null;
+    if ($permDiajukan) {
+        $base['status'] = 'sudah_ada_permintaan';
+        $base['kode_error'] = 'sudah_ada_permintaan';
+        $base['permintaan_diajukan'] = $permDiajukan;
+        $base['pesan'] = 'Sudah ada permintaan aktivasi ulang yang sedang menunggu keputusan.';
+        return $base;
     }
 
+    // Cek tanggal check-in (WIB)
+    if (!$tanggalBelumLewat) {
+        $base['status'] = 'tanggal_lewat';
+        $base['kode_error'] = 'sudah_lewat';
+        $base['pesan'] = 'Tanggal check-in sudah lewat sehingga reservasi tidak dapat diaktifkan ulang.';
+        return $base;
+    }
+
+    // Cek jatah terpakai
     $jatahTerpakai = hitung_jatah_aktivasi_terpakai($pdo, $idRes);
+    $base['jatah_terpakai'] = $jatahTerpakai;
     if ($jatahTerpakai >= $maks) {
-        return ['boleh' => false, 'kode' => 'jatah_habis', 'alasan_gagal' => "Jatah aktivasi ulang ({$maks} kali) untuk reservasi ini sudah habis.", 'jatah_terpakai' => $jatahTerpakai, 'batas_maks' => $maks, 'ada_diajukan' => false];
+        $base['status'] = 'jatah_habis';
+        $base['kode_error'] = 'jatah_habis';
+        $base['pesan'] = "Jatah aktivasi ulang ({$maks} kali) untuk reservasi ini sudah habis.";
+        return $base;
     }
 
-    return ['boleh' => true, 'kode' => 'dapat_diajukan', 'alasan_gagal' => '', 'jatah_terpakai' => $jatahTerpakai, 'batas_maks' => $maks, 'ada_diajukan' => false];
+    // Cek apakah tanggal penuh
+    if ($cekKetersediaan['penuh']) {
+        $base['status'] = 'tanggal_penuh';
+        $base['kode_error'] = 'tanggal_penuh';
+        $base['pesan'] = 'Tanggal sudah dipesan, pilih tanggal lain.';
+        return $base;
+    }
+
+    $base['status'] = 'dapat_diajukan';
+    $base['kode_error'] = 'dapat_diajukan';
+    $base['boleh'] = true;
+    return $base;
+}
+
+/**
+ * Wrapper kompatibilitas yang memanggil status_aktivasi() sebagai satu sumber kebenaran.
+ *
+ * @return array{boleh:bool, kode:string, alasan_gagal:string, jatah_terpakai:int, batas_maks:int, ada_diajukan:bool}
+ */
+function cek_syarat_ajukan_aktivasi(PDO $pdo, array $reservasi, int $idPelanggan): array
+{
+    $st = status_aktivasi($reservasi, $idPelanggan, $pdo);
+    return [
+        'boleh'          => $st['boleh'],
+        'kode'           => $st['kode_error'],
+        'alasan_gagal'   => $st['pesan'],
+        'jatah_terpakai' => $st['jatah_terpakai'],
+        'batas_maks'     => $st['batas_maks'],
+        'ada_diajukan'   => $st['status'] === 'sudah_ada_permintaan',
+    ];
 }
 
 /**

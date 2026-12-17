@@ -501,6 +501,12 @@ return [
         'err_tanggal_penuh' => 'Tanggal sudah dipesan, pilih tanggal lain.',
         'err_alasan_tidak_valid' => 'Alasan atau deskripsi yang diisi tidak valid.',
         'err_bukan_pemilik' => 'Anda tidak berwenang mengakses reservasi ini.',
+        'desc_not_processed_rebook' => 'Permintaan reservasi kedaluwarsa sebelum diproses Pengelola. Tidak perlu mengajukan aktivasi, cukup pesan ulang.',
+        'desc_date_passed' => 'Tanggal menginap sudah lewat.',
+        'desc_quota_used' => 'Jatah aktivasi ulang untuk reservasi ini sudah habis.',
+        'desc_date_booked' => 'Tanggal sudah dipesan.',
+        'btn_book_new_date' => 'Pesan tanggal baru',
+        'step_2_expired' => 'Kedaluwarsa',
     ],
     'toast' => [
         'success' => 'Sukses',

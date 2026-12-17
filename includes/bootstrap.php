@@ -68,6 +68,9 @@ if (!defined('AKTIVASI_OTOMATIS_BATAS')) {
 if (!defined('JENDELA_KEDALUWARSA_HARI')) {
     define('JENDELA_KEDALUWARSA_HARI', (int)($config['JENDELA_KEDALUWARSA_HARI'] ?? 90));
 }
+if (!defined('AKTIVASI_MIN_HARI_SEBELUM_CHECKIN')) {
+    define('AKTIVASI_MIN_HARI_SEBELUM_CHECKIN', (int)($config['AKTIVASI_MIN_HARI_SEBELUM_CHECKIN'] ?? 1));
+}
 
 // 4. Tentukan BASE_URL untuk <base href="...">
 if (!defined('BASE_URL')) {
