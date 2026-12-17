@@ -678,7 +678,7 @@ require_once __DIR__ . '/includes/layout/head.php';
                         <span><?= e(t('activation.waiting_title')) ?></span>
                       </div>
                       <button type="button"
-                        class="btn btn-sm btn-ghost text-rose-700 border border-rose-300 hover:bg-rose-50 text-[11px] py-1 px-2.5 self-start sm:self-auto btn-batalkan-aktivasi"
+                        class="btn btn-sm btn-ghost text-rose-700 border border-rose-300 hover:bg-rose-50 text-xs min-h-[44px] sm:min-h-0 py-2 sm:py-1 px-3 self-start sm:self-auto btn-batalkan-aktivasi"
                         data-id-permintaan="<?= (int)$permDiajukan['id_permintaan'] ?>">
                         <?= e(t('activation.btn_cancel_request')) ?>
                       </button>

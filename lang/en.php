@@ -160,7 +160,7 @@ return [
         'status_kedaluwarsa' => 'Expired',
         'status_no_action' => 'This reservation status is {status}. No payment action is required.',
         'rebook_same_date' => 'Rebook Same Dates',
-        'expired_desc' => 'The payment deadline for this reservation expired on {waktu}. Room unit has been released back to the calendar.',
+        'expired_desc' => 'The payment deadline for this reservation expired on {waktu}. The villa has been released back to the calendar.',
         'slot_still_available' => 'The same dates are currently still available!',
         'slot_not_available' => 'The same dates are currently occupied by another reservation.',
         'btn_cancel' => 'Cancel Reservation',

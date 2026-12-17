@@ -160,7 +160,7 @@ return [
         'status_kedaluwarsa' => 'Kedaluwarsa',
         'status_no_action' => 'Reservasi ini berstatus {status}. Tidak ada tindakan pembayaran yang diperlukan.',
         'rebook_same_date' => 'Pesan Ulang Tanggal yang Sama',
-        'expired_desc' => 'Batas waktu pembayaran untuk reservasi ini telah berakhir pada {waktu}. Unit kamar telah dilepas kembali ke kalender.',
+        'expired_desc' => 'Batas waktu pembayaran untuk reservasi ini telah berakhir pada {waktu}. Villa telah dilepas kembali ke kalender.',
         'slot_still_available' => 'Tanggal yang sama saat ini masih tersedia!',
         'slot_not_available' => 'Tanggal yang sama saat ini sudah terisi oleh reservasi lain.',
         'btn_cancel' => 'Batalkan Reservasi',
