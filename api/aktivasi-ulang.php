@@ -50,8 +50,8 @@ function aktivasi_json_exit(array $payload, int $statusCode = 200): void
 try {
     require_once __DIR__ . '/../includes/bootstrap.php';
 
-    // Simulasi uji khusus lingkungan CLI/test (tidak aktif di produksi)
-    if (!empty($_POST['__simulasi_galat']) && defined('APP_DEBUG') && APP_DEBUG) {
+    // Simulasi uji khusus lingkungan debug (tidak aktif bila APP_DEBUG=false)
+    if (!empty($_POST['__simulasi_galat']) && !empty($config['APP_DEBUG'])) {
         if ($_POST['__simulasi_galat'] === 'warning') {
             trigger_error('Simulasi PHP warning pada endpoint aktivasi', E_USER_WARNING);
         } elseif ($_POST['__simulasi_galat'] === 'exception') {

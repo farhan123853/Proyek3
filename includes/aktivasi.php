@@ -421,11 +421,17 @@ function ajukan_aktivasi(
         $stmtV->execute([(int)$r['id_tipe']]);
         $stmtV->fetch();
 
-        // (a) Validasi syarat di server
+        // (a) Validasi syarat di server (via status_aktivasi() satu sumber kebenaran)
         $syarat = cek_syarat_ajukan_aktivasi($pdo, $r, $idPelanggan);
         if (!$syarat['boleh']) {
             if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
-            return ['ok' => false, 'kode' => $syarat['kode'] ?? 'tidak_berlaku', 'pesan' => $syarat['alasan_gagal']];
+            $kodeErr = $syarat['kode'] ?? 'tidak_berlaku';
+            return [
+                'ok'    => false,
+                'kode'  => $kodeErr,
+                'mode'  => $kodeErr === 'tanggal_penuh' ? 'penuh' : '',
+                'pesan' => $syarat['alasan_gagal'],
+            ];
         }
 
         // (b) Cek ketersediaan tanggal

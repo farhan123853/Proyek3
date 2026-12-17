@@ -242,7 +242,10 @@ Setiap transaksi pembayaran (baik Midtrans online, pembayaran tunai kasir oleh P
 ## 9. Alur Aktivasi Ulang Reservasi Kedaluwarsa
 
 ### 1. Sisi Pelanggan (`reservasi-saya.php`):
-- Pada reservasi berstatus **Kedaluwarsa** (akibat melewati batas pembayaran) yang tanggal check-in-nya belum lewat dan jatah aktivasinya masih tersedia (`AKTIVASI_MAKS = 1`), tersedia tombol **"Ajukan aktifkan kembali"**.
+- Status kelayakan aktivasi dikendalikan oleh satu fungsi sumber kebenaran `status_aktivasi()` di server (memeriksa penyebab kedaluwarsa, minimal `AKTIVASI_MIN_HARI_SEBELUM_CHECKIN = 1` hari sebelum check-in WIB, jatah `AKTIVASI_MAKS = 1`, permintaan aktif, dan ketersediaan villa).
+- Pada reservasi berstatus **Kedaluwarsa** akibat tidak dibayar (`dapat_diajukan`), tersedia tombol **"Ajukan aktifkan kembali"**.
+- Jika tanggal menginap sudah lewat (`tanggal_lewat`), kartu hanya menampilkan **"Pesan tanggal baru"** (tanpa mengisi tanggal lama dan tanpa label "masih tersedia").
+- Jika kedaluwarsa karena belum diproses Pengelola (`bukan_karena_bayar`), kartu menampilkan penjelasan **"Tidak perlu mengajukan aktivasi, cukup pesan ulang."** beserta tombol pesan ulang bila tanggal kosong.
 - Pelanggan memilih salah satu dari 4 alasan: *Lupa/terlewat*, *Kendala pembayaran*, *Menunggu dana/peserta*, atau *Lainnya* (wajib isi penjelasan 10–300 karakter).
 - **Persetujuan Otomatis**: Untuk 3 alasan pertama, jika tanggal masih kosong dan pelanggan memiliki kurang dari `AKTIVASI_OTOMATIS_BATAS` (2) kedaluwarsa dalam 90 hari terakhir, reservasi langsung aktif kembali menjadi **Dikonfirmasi** dengan batas bayar baru.
 - **Menunggu Keputusan Pengelola**: Jika memilih *Lainnya* atau melewati batas otomatis, permintaan berstatus **Menunggu keputusan** (pelanggan dapat membatalkan permintaan selama belum diputuskan).

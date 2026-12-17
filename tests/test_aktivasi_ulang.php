@@ -238,6 +238,22 @@ try {
     $jmlUnpaid = hitung_reservasi_dikonfirmasi_belum_bayar($pdo, $idPelB);
     assert_ok($jmlUnpaid >= 2, 'T-138', 'Penanda penyalahgunaan mendeteksi >= 2 reservasi dikonfirmasi belum dibayar');
 
+    // T-139: Satu sumber kebenaran status_aktivasi() untuk seluruh kondisi
+    $rStLewat = $buatReservasi($idPelA, 'kedaluwarsa', date('Y-m-d'), date('Y-m-d', strtotime('+1 day')));
+    $rowLewat = $pdo->query("SELECT * FROM reservasi WHERE id_reservasi = {$rStLewat}")->fetch(PDO::FETCH_ASSOC);
+    $stLewat = status_aktivasi($rowLewat, $idPelA, $pdo);
+    $resLewatKode = ajukan_aktivasi($rStLewat, $idPelA, 'lupa', null, $pdo);
+    assert_ok($stLewat['status'] === 'tanggal_lewat' && ($resLewatKode['kode'] ?? '') === 'sudah_lewat', 'T-139', 'Hari-H check-in dianggap tanggal_lewat dan ditolak server dengan kode sudah_lewat');
+
+    $rStBukanBayar = $buatReservasi($idPelA, 'kedaluwarsa', '2028-07-10', '2028-07-11', null);
+    $rowBukanBayar = $pdo->query("SELECT * FROM reservasi WHERE id_reservasi = {$rStBukanBayar}")->fetch(PDO::FETCH_ASSOC);
+    $stBukanBayar = status_aktivasi($rowBukanBayar, $idPelA, $pdo);
+    assert_ok($stBukanBayar['status'] === 'bukan_karena_bayar' && $stBukanBayar['tanggal_kosong'] === true, 'T-140', 'Reservasi kedaluwarsa sebelum diproses Pengelola berstatus bukan_karena_bayar');
+
+    $rowDapat = $pdo->query("SELECT * FROM reservasi WHERE id_reservasi = {$rSetujui}")->fetch(PDO::FETCH_ASSOC);
+    $stTidakBerlaku = status_aktivasi($rowDapat, $idPelA, $pdo);
+    assert_ok($stTidakBerlaku['status'] === 'tidak_berlaku', 'T-141', 'Reservasi yang sudah aktif (dikonfirmasi) berstatus tidak_berlaku');
+
 } finally {
     // Pembersihan seluruh data TEST-
     $pdo->exec("DELETE FROM pembayaran WHERE order_id LIKE 'TEST-%'");

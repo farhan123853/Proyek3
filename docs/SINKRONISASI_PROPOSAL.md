@@ -263,7 +263,7 @@ Untuk meningkatkan pengalaman pengguna dan kemudahan audit kasir/pembukuan:
 - **F-33**: Penanda Penyalahgunaan Pengelola (jumlah kedaluwarsa 90 hari & peringatan >= 2 reservasi dikonfirmasi belum dibayar) serta Laporan Hanya-Baca Pemilik/Admin.
 
 ### Pembaruan Pengujian (`docs/RENCANA_UJI.md`):
-- Penambahan skenario uji **T-124 s.d. T-138** di `tests/test_aktivasi_ulang.php`.
+- Penambahan skenario uji **T-124 s.d. T-146** di `tests/test_aktivasi_ulang.php` dan uji integrasi HTTP/Playwright (satu sumber kebenaran `status_aktivasi()` dengan `AKTIVASI_MIN_HARI_SEBELUM_CHECKIN=1`, endpoint JSON tahan warning/exception/CSRF/sesi, serta perbaikan tata letak kartu kedaluwarsa 320–1440 px).
 
 
 
