@@ -1158,6 +1158,40 @@ document.addEventListener('DOMContentLoaded', function() {
       aktTeksArea.addEventListener('input', validateAktForm);
     }
 
+    var aktErrorMap = {
+      sesi: <?= json_encode(t('activation.err_session')) ?>,
+      csrf: <?= json_encode(t('activation.err_session')) ?>,
+      server_error: <?= json_encode(t('activation.err_server')) ?>,
+      sudah_lewat: <?= json_encode(t('activation.err_sudah_lewat')) ?>,
+      bukan_karena_bayar: <?= json_encode(t('activation.err_bukan_karena_bayar')) ?>,
+      jatah_habis: <?= json_encode(t('activation.err_jatah_habis')) ?>,
+      sudah_ada_permintaan: <?= json_encode(t('activation.err_sudah_ada_permintaan')) ?>,
+      tanggal_penuh: <?= json_encode(t('activation.err_tanggal_penuh')) ?>,
+      alasan_tidak_valid: <?= json_encode(t('activation.err_alasan_tidak_valid')) ?>,
+      bukan_pemilik: <?= json_encode(t('activation.err_bukan_pemilik')) ?>
+    };
+
+    function mapAktivasiError(kode, fallbackMsg) {
+      if (kode && aktErrorMap[kode]) {
+        return aktErrorMap[kode];
+      }
+      return fallbackMsg || <?= json_encode(t('activation.err_server')) ?>;
+    }
+
+    function parseJsonResponse(resp) {
+      return resp.text().then(function(txt) {
+        try {
+          return { httpStatus: resp.status, data: JSON.parse(txt) };
+        } catch (err) {
+          return {
+            httpStatus: resp.status,
+            nonJson: true,
+            data: { ok: false, kode: 'server_error', pesan: aktErrorMap.server_error + ' (non_json_' + resp.status + ')' }
+          };
+        }
+      });
+    }
+
     formAkt.addEventListener('submit', function(e) {
       e.preventDefault();
       if (!validateAktForm()) return;
@@ -1167,31 +1201,52 @@ document.addEventListener('DOMContentLoaded', function() {
         method: 'POST',
         body: fd
       })
-      .then(function(r) { return r.json(); })
-      .then(function(data) {
+      .then(parseJsonResponse)
+      .then(function(res) {
+        var data = res.data || {};
         if (data.ok) {
           closeAktModal();
           if (typeof showToast === 'function') {
             showToast(data.pesan || 'Berhasil', data.mode === 'otomatis' ? 'success' : 'info');
           }
           setTimeout(function() { window.location.reload(); }, 900);
-        } else if (data.mode === 'penuh') {
+          return;
+        }
+
+        var kode = data.kode || (res.httpStatus >= 500 ? 'server_error' : '');
+        if (kode === 'tanggal_penuh' || data.mode === 'penuh') {
           aktPenuhBox.classList.remove('hidden');
           if (typeof showToast === 'function') {
-            showToast(data.pesan || 'Tanggal sudah dipesan', 'warning');
+            showToast(mapAktivasiError('tanggal_penuh', data.pesan), 'warning');
           }
+          aktSubmitBtn.focus();
+        } else if (kode === 'csrf' || kode === 'sesi') {
+          aktSubmitBtn.disabled = false;
+          if (typeof showToast === 'function') {
+            showToast(aktErrorMap.sesi, 'warning');
+          }
+          aktSubmitBtn.focus();
+        } else if (kode === 'server_error' || res.httpStatus >= 500 || res.nonJson) {
+          aktSubmitBtn.disabled = false;
+          var srvMsg = aktErrorMap.server_error + ' [' + (kode || ('HTTP ' + res.httpStatus)) + ']';
+          if (typeof showToast === 'function') {
+            showToast(srvMsg, 'error');
+          }
+          aktSubmitBtn.focus();
         } else {
           aktSubmitBtn.disabled = false;
           if (typeof showToast === 'function') {
-            showToast(data.pesan || 'Gagal mengirim permintaan', 'error');
+            showToast(mapAktivasiError(kode, data.pesan), 'error');
           }
+          aktSubmitBtn.focus();
         }
       })
       .catch(function() {
         aktSubmitBtn.disabled = false;
         if (typeof showToast === 'function') {
-          showToast('Terjadi kesalahan jaringan.', 'error');
+          showToast(<?= json_encode(t('activation.err_network')) ?>, 'error');
         }
+        aktSubmitBtn.focus();
       });
     });
   }
@@ -1211,19 +1266,33 @@ document.addEventListener('DOMContentLoaded', function() {
         method: 'POST',
         body: fd
       })
-      .then(function(r) { return r.json(); })
-      .then(function(data) {
+      .then(function(r) {
+        return r.text().then(function(txt) {
+          try {
+            return { httpStatus: r.status, data: JSON.parse(txt) };
+          } catch (e) {
+            return { httpStatus: r.status, nonJson: true, data: { ok: false, kode: 'server_error' } };
+          }
+        });
+      })
+      .then(function(res) {
+        var data = res.data || {};
         if (data.ok) {
           if (typeof showToast === 'function') showToast(data.pesan, 'info');
           setTimeout(function() { window.location.reload(); }, 700);
         } else {
           self.disabled = false;
-          if (typeof showToast === 'function') showToast(data.pesan || 'Gagal membatalkan', 'error');
+          var msg = (data.kode === 'csrf' || data.kode === 'sesi')
+            ? <?= json_encode(t('activation.err_session')) ?>
+            : ((data.kode === 'server_error' || res.nonJson || res.httpStatus >= 500)
+                ? <?= json_encode(t('activation.err_server')) ?> + ' [server_error]'
+                : (data.pesan || <?= json_encode(t('activation.err_server')) ?>));
+          if (typeof showToast === 'function') showToast(msg, 'error');
         }
       })
       .catch(function() {
         self.disabled = false;
-        if (typeof showToast === 'function') showToast('Terjadi kesalahan jaringan.', 'error');
+        if (typeof showToast === 'function') showToast(<?= json_encode(t('activation.err_network')) ?>, 'error');
       });
     });
   });

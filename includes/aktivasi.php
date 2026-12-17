@@ -105,22 +105,22 @@ function cek_syarat_ajukan_aktivasi(PDO $pdo, array $reservasi, int $idPelanggan
     $idRes = (int)($reservasi['id_reservasi'] ?? 0);
 
     if ((int)($reservasi['id_pelanggan'] ?? 0) !== $idPelanggan) {
-        return ['boleh' => false, 'alasan_gagal' => 'Reservasi ini bukan milik akun Anda.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
+        return ['boleh' => false, 'kode' => 'bukan_pemilik', 'alasan_gagal' => 'Reservasi ini bukan milik akun Anda.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
     }
 
     if (($reservasi['status'] ?? '') !== 'kedaluwarsa') {
-        return ['boleh' => false, 'alasan_gagal' => 'Hanya reservasi berstatus kedaluwarsa yang dapat diajukan aktivasi ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
+        return ['boleh' => false, 'kode' => 'tidak_berlaku', 'alasan_gagal' => 'Hanya reservasi berstatus kedaluwarsa yang dapat diajukan aktivasi ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
     }
 
     // Harus kedaluwarsa karena tidak dibayar (punya batas_bayar_pada), bukan karena permintaan 'menunggu' tidak diproses
     if (empty($reservasi['batas_bayar_pada'])) {
-        return ['boleh' => false, 'alasan_gagal' => 'Reservasi yang kedaluwarsa sebelum dikonfirmasi pengelola tidak dapat diajukan aktivasi ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
+        return ['boleh' => false, 'kode' => 'bukan_karena_bayar', 'alasan_gagal' => 'Reservasi yang kedaluwarsa sebelum dikonfirmasi pengelola tidak dapat diajukan aktivasi ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
     }
 
     // Check-in belum lewat (batas hari-H jam 14:00 WIB)
     $tsCheckinBatas = strtotime(($reservasi['tanggal_checkin'] ?? '1970-01-01') . ' 14:00:00');
     if ($tsCheckinBatas <= time()) {
-        return ['boleh' => false, 'alasan_gagal' => 'Tanggal check-in sudah lewat sehingga reservasi tidak dapat diaktifkan ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
+        return ['boleh' => false, 'kode' => 'sudah_lewat', 'alasan_gagal' => 'Tanggal check-in sudah lewat sehingga reservasi tidak dapat diaktifkan ulang.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => false];
     }
 
     // Cek apakah ada permintaan 'diajukan'
@@ -128,15 +128,15 @@ function cek_syarat_ajukan_aktivasi(PDO $pdo, array $reservasi, int $idPelanggan
     $stmtAktif->execute([$idRes]);
     $adaDiajukan = (bool)$stmtAktif->fetchColumn();
     if ($adaDiajukan) {
-        return ['boleh' => false, 'alasan_gagal' => 'Sudah ada permintaan aktivasi ulang yang sedang menunggu keputusan.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => true];
+        return ['boleh' => false, 'kode' => 'sudah_ada_permintaan', 'alasan_gagal' => 'Sudah ada permintaan aktivasi ulang yang sedang menunggu keputusan.', 'jatah_terpakai' => 0, 'batas_maks' => $maks, 'ada_diajukan' => true];
     }
 
     $jatahTerpakai = hitung_jatah_aktivasi_terpakai($pdo, $idRes);
     if ($jatahTerpakai >= $maks) {
-        return ['boleh' => false, 'alasan_gagal' => "Jatah aktivasi ulang ({$maks} kali) untuk reservasi ini sudah habis.", 'jatah_terpakai' => $jatahTerpakai, 'batas_maks' => $maks, 'ada_diajukan' => false];
+        return ['boleh' => false, 'kode' => 'jatah_habis', 'alasan_gagal' => "Jatah aktivasi ulang ({$maks} kali) untuk reservasi ini sudah habis.", 'jatah_terpakai' => $jatahTerpakai, 'batas_maks' => $maks, 'ada_diajukan' => false];
     }
 
-    return ['boleh' => true, 'alasan_gagal' => '', 'jatah_terpakai' => $jatahTerpakai, 'batas_maks' => $maks, 'ada_diajukan' => false];
+    return ['boleh' => true, 'kode' => 'dapat_diajukan', 'alasan_gagal' => '', 'jatah_terpakai' => $jatahTerpakai, 'batas_maks' => $maks, 'ada_diajukan' => false];
 }
 
 /**
@@ -274,7 +274,7 @@ function ajukan_aktivasi(
 
     $alasanKode = trim($alasanKode);
     if (!in_array($alasanKode, aktivasi_alasan_whitelist(), true)) {
-        return ['ok' => false, 'pesan' => 'Kode alasan tidak valid.'];
+        return ['ok' => false, 'kode' => 'alasan_tidak_valid', 'pesan' => 'Kode alasan tidak valid.'];
     }
 
     $teksBersih = null;
@@ -282,7 +282,7 @@ function ajukan_aktivasi(
         $teksTrim = trim((string)$alasanTeks);
         $len = mb_strlen($teksTrim, 'UTF-8');
         if ($len < 10 || $len > 300) {
-            return ['ok' => false, 'pesan' => 'Deskripsi alasan lainnya wajib diisi antara 10 hingga 300 karakter.'];
+            return ['ok' => false, 'kode' => 'alasan_tidak_valid', 'pesan' => 'Deskripsi alasan lainnya wajib diisi antara 10 hingga 300 karakter.'];
         }
         $teksBersih = $teksTrim;
     }
@@ -300,7 +300,7 @@ function ajukan_aktivasi(
 
         if (!$r) {
             if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
-            return ['ok' => false, 'pesan' => 'Reservasi tidak ditemukan.'];
+            return ['ok' => false, 'kode' => 'bukan_pemilik', 'pesan' => 'Reservasi tidak ditemukan.'];
         }
 
         // Kunci tipe villa mutex
@@ -312,7 +312,7 @@ function ajukan_aktivasi(
         $syarat = cek_syarat_ajukan_aktivasi($pdo, $r, $idPelanggan);
         if (!$syarat['boleh']) {
             if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
-            return ['ok' => false, 'pesan' => $syarat['alasan_gagal']];
+            return ['ok' => false, 'kode' => $syarat['kode'] ?? 'tidak_berlaku', 'pesan' => $syarat['alasan_gagal']];
         }
 
         // (b) Cek ketersediaan tanggal
@@ -321,6 +321,7 @@ function ajukan_aktivasi(
             if ($startedTx && $pdo->inTransaction()) $pdo->rollBack();
             return [
                 'ok'    => false,
+                'kode'  => 'tanggal_penuh',
                 'mode'  => 'penuh',
                 'pesan' => 'Tanggal sudah dipesan, pilih tanggal lain.'
             ];
